@@ -358,7 +358,7 @@ function drawTitle() {
   txt(CFG.device === "pc" ? L("WASD — ходьба · мышь — прицел · Пробел — рывок", "WASD — move · mouse — aim · Space — dash")
     : L("палец слева — ходьба · кнопка справа — рывок · атаки сами", "left thumb — move · right button — dash · attacks are automatic"), cx, 392, 15, "#d8cbb4", "center");
   button(cx - 160, 420, 320, 80, L("ИГРАТЬ", "PLAY"), () => { MENU.screen = "heroes"; }, { col: [150, 96, 40], size: 34, font: TITLE, touch: false });
-  button(cx - 160, 525, 150, 50, CFG.lang === "ru" ? "English" : "Русский", () => { CFG.lang = CFG.lang === "ru" ? "en" : "ru"; saveCfg(); }, { size: 18 });
+  button(cx - 160, 525, 150, 50, CFG.lang === "ru" ? "English" : "Русский", () => { CFG.lang = CFG.lang === "ru" ? "en" : "ru"; SAVE.set("langPicked", true); saveCfg(); }, { size: 18 });
   button(cx + 10, 525, 150, 50, L("Звук: ", "Sound: ") + (CFG.sound > 0 ? L("вкл", "on") : L("выкл", "off")), () => { AUDIO.setVol(CFG.sound > 0 ? 0 : 0.7); MUSIC.setVol(CFG.sound > 0 ? 0.5 : 0); }, { size: 18 });
   const best = SAVE.get("bestFloor", 0);
   if (best) txt(L("Лучший результат: этаж ", "Best: floor ") + best, cx, 605, 16, "#ffe7b0", "center");
@@ -390,7 +390,26 @@ function drawHeroes() {
   button(cx - 150, V.H - 100, 300, 70, L("В БОЙ!", "FIGHT!"), startRun, { col: [150, 96, 40], size: 30, font: TITLE });
   button(30, V.H - 90, 140, 52, L("Назад", "Back"), () => { MENU.screen = "title"; }, { size: 18 });
 }
-function startRun() { AUDIO.unlock(); if (CFG.device === "phone") tryFullscreen(); newGame(MENU.sel); }
+function startRun() { AUDIO.unlock(); if (CFG.device === "phone") tryFullscreen(); newRunWithAd(MENU.sel); }
+// Межуровневая реклама: только в естественной паузе — перед новым забегом и при переходе на следующий этаж.
+let RUNS = 0;
+function newRunWithAd(cls) {
+  if (Ads.busy) return;
+  if (RUNS++ === 0) return newGame(cls);
+  Ads.interstitial("new_run").then(() => newGame(cls));
+}
+// Награда за рекламу: воскрешение один раз за забег.
+function adRevive() {
+  if (Ads.busy || GS.player.adRevived) return;
+  Ads.rewarded("revive").then((ok) => {
+    if (!ok || GS.mode !== "dead") return;
+    const p = GS.player; p.adRevived = true; p.hp = Math.ceil(p.maxhp * 0.6); p.inv = 3;
+    for (const e of GS.enemies) { const d = Math.hypot(e.x - p.x, e.y - p.y); if (d < 260 && !e.boss) { e.x += (e.x - p.x) / (d || 1) * 220; e.y += (e.y - p.y) / (d || 1) * 220; } }
+    burst(p.x, p.y - 20, [255, 214, 120], 60, 340); AUDIO.play("level");
+    GS.banner = { title: L("Второй шанс!", "Second chance!"), sub: L("Стихии вернули тебя в бой", "The elements brought you back"), t: 2 };
+    GS.mode = "play";
+  });
+}
 function tryFullscreen() {
   const el = document.documentElement;
   if (document.fullscreenElement || document.webkitFullscreenElement) return;
@@ -404,7 +423,7 @@ function drawPause() {
   ctx.fillStyle = "rgba(14,10,20,0.7)"; ctx.fillRect(0, 0, V.W, V.H);
   txt(L("Пауза", "Paused"), V.W / 2, 160, 52, "#ffd98a", "center", TITLE);
   button(V.W / 2 - 150, 230, 300, 62, L("Продолжить", "Resume"), () => { GS.mode = "play"; }, { size: 22 });
-  button(V.W / 2 - 150, 310, 300, 62, CFG.lang === "ru" ? "English" : "Русский", () => { CFG.lang = CFG.lang === "ru" ? "en" : "ru"; saveCfg(); }, { size: 20 });
+  button(V.W / 2 - 150, 310, 300, 62, CFG.lang === "ru" ? "English" : "Русский", () => { CFG.lang = CFG.lang === "ru" ? "en" : "ru"; SAVE.set("langPicked", true); saveCfg(); }, { size: 20 });
   button(V.W / 2 - 150, 390, 300, 62, L("В главное меню", "Main menu"), () => { saveBest(); GS.mode = "menu"; MENU.screen = "title"; }, { size: 20 });
   // что собрано
   let y = 480;
@@ -415,8 +434,11 @@ function drawEnd(win) {
   txt(win ? L("ПОБЕДА!", "VICTORY!") : L("Ты пал…", "You fell…"), V.W / 2, 170, 64, win ? "#ffd98a" : "#ff8a8a", "center", TITLE);
   txt(L(`Волна ${GS.wave} · уровень ${GS.player.lvl} · врагов ${GS.kills}`, `Wave ${GS.wave} · level ${GS.player.lvl} · ${GS.kills} enemies`), V.W / 2, 240, 22, "#f2e6d0", "center");
   if (GS.deadT > 0.8 || win) {
-    button(V.W / 2 - 150, 300, 300, 66, L("Ещё раз", "Try again"), () => newGame(GS.player.cls), { size: 24, col: [150, 96, 40] });
-    button(V.W / 2 - 150, 385, 300, 60, L("В меню", "Menu"), () => { GS.mode = "menu"; MENU.screen = "title"; }, { size: 20 });
+    const canRevive = !win && Ads.hasRewarded() && !GS.player.adRevived;
+    const y0 = canRevive ? 380 : 300;
+    if (canRevive) button(V.W / 2 - 190, 290, 380, 72, L("▶ Воскреснуть (реклама)", "▶ Revive (watch ad)"), adRevive, { size: 22, col: [60, 120, 70] });
+    button(V.W / 2 - 150, y0, 300, 66, L("Ещё раз", "Try again"), () => newRunWithAd(GS.player.cls), { size: 24, col: [150, 96, 40] });
+    button(V.W / 2 - 150, y0 + 85, 300, 60, L("В меню", "Menu"), () => { GS.mode = "menu"; MENU.screen = "title"; }, { size: 20 });
   }
 }
 
@@ -439,7 +461,7 @@ function frame(now) {
   BUTTONS = [];
   if (GS.mode === "menu") { GS.t += dt; MENU.screen === "heroes" ? drawHeroes() : drawTitle(); }
   else {
-    update(dt);
+    if (!Ads.busy) update(dt);
     if (GS.mode === "story") drawStory();
     else { drawWorld(dt); drawHUD(); }
     if (GS.mode === "cards") drawCards();
@@ -448,6 +470,9 @@ function frame(now) {
     if (GS.mode === "win") drawEnd(true);
   }
   ctx.restore();
+  if (GS.mode === "play" && !Ads.busy) Ads.gameplayStart(); else Ads.gameplayStop();
+  Ads.loadingDone();
+  if (Ads.busy) IN.clicks.length = 0;
   // клики
   while (IN.clicks.length) {
     const [x, y] = IN.clicks.shift();

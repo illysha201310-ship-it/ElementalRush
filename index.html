@@ -22,6 +22,7 @@
 <body>
 <canvas id="game"></canvas>
 <div id="safe"></div>
+<script src="js/ads.js?v=0.7"></script>
 <script src="js/data.js?v=0.61"></script>
 <script src="js/content.js?v=0.61"></script>
 <script src="js/core.js?v=0.61"></script>
@@ -31,7 +32,7 @@
 <script src="js/dungeon.js?v=0.61"></script>
 <script src="js/ui.js?v=0.61"></script>
 <script>
-  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if (Ads.platform === "none" && "serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 </body>
 </html>

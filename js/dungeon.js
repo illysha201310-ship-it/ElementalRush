@@ -144,7 +144,10 @@ function roomTick(dt) {
     F.portal.t += dt;
     if ((p.x - F.portal.x) ** 2 + (p.y - F.portal.y) ** 2 < 60 * 60 && F.portal.t > 1) {
       if (F.fi >= DATA.biomes.length - 1) { GS.mode = "win"; saveBest(); return; }
-      setFloor(F.fi + 1);
+      if (GS.adLock) return;
+      GS.adLock = true;
+      Ads.interstitial("next_floor").then(() => { GS.adLock = false; if (GS.floor === F) setFloor(F.fi + 1); });
+      return;
     }
   }
   // появление врагов со вспышкой-предупреждением

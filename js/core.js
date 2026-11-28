@@ -48,6 +48,17 @@ const SAVE = {
 const CFG = Object.assign({ lang: (navigator.language || "ru").startsWith("ru") || (navigator.language || "").startsWith("uk") ? "ru" : "en",
   device: ("ontouchstart" in window || navigator.maxTouchPoints > 0) ? "phone" : "pc", sound: 0.7, music: 0.5 }, SAVE.get("cfg", {}));
 function saveCfg() { SAVE.set("cfg", CFG); }
+// Язык площадки (Яндекс Игры требуют язык из настроек портала). Свой выбор игрока в меню паузы потом сохраняется как обычно.
+Ads.ready.then(() => { const l = Ads.lang(); if (l && !SAVE.get("langPicked", false)) CFG.lang = /^(ru|uk|be|kk|uz)$/.test(l) ? "ru" : "en"; });
+Ads.onPause = () => { try { if (AUDIO.master) AUDIO.master.gain.value = 0; if (AUDIO.ac) AUDIO.ac.suspend(); } catch (e) {} };
+Ads.onResume = () => { try { if (AUDIO.ac) AUDIO.ac.resume(); if (AUDIO.master) AUDIO.master.gain.value = CFG.sound; } catch (e) {} for (const k in IN.keys) IN.keys[k] = false; IN.clicks.length = 0; IN.mdown = false; };
+// Свернул вкладку — звук выключен, бой на паузе (требование порталов, в том числе Яндекс Игр).
+document.addEventListener("visibilitychange", () => {
+  try {
+    if (document.hidden) { if (AUDIO.ac) AUDIO.ac.suspend(); if (typeof GS !== "undefined" && GS.mode === "play") GS.mode = "pause"; for (const k in IN.keys) IN.keys[k] = false; }
+    else if (AUDIO.ac && !Ads.busy) AUDIO.ac.resume();
+  } catch (e) {}
+});
 
 // ---------------------------------------------------------------- язык
 function L(ru, en) { return CFG.lang === "ru" ? ru : en; }
