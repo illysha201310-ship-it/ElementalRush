@@ -350,7 +350,7 @@ function drawTitle() {
   ["F", "W", "E", "A", "L", "S"].forEach((e, i) => { const a = t * 0.4 + i * 1.0472; elemIcon(ctx, e, cx + Math.cos(a) * 170, 112 + Math.sin(a) * 78, 15); });
   drawEmblem(ctx, cx, 112, 64, t);
   txt("ELEMENTAL RUSH", cx, 214, 64, "#ffd98a", "center", TITLE);
-  txt(L("Стихии · эволюция стихий", "combine the elements"), cx, 254, 20, "#fff0d6", "center", TITLE);
+  txt(L("Стихии · эволюция стихий", "SPELL SURVIVORS"), cx, 254, L(20, 24), "#fff0d6", "center", TITLE);
   // выбор устройства
   txt(L("Где играешь?", "Where do you play?"), cx, 290, 20, "#f2e6d0", "center");
   button(cx - 250, 310, 240, 64, L("💻  Компьютер", "💻  Computer"), () => { CFG.device = "pc"; saveCfg(); }, { sel: CFG.device === "pc", size: 24 });

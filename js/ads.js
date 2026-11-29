@@ -17,6 +17,9 @@ const Ads = (() => {
     ready: null,
     hasRewarded() { return platform !== "none" && !!(sdk || platform === "mock"); },
     lang() { return lang; },
+    muted: false, onMute: null,
+    // Хранилище сохранений: на CrazyGames — их Data-модуль (облако для вошедших игроков), иначе localStorage.
+    store() { return (platform === "crazygames" && sdk && sdk.data) ? sdk.data : localStorage; },
   };
   const pause = () => { busy = A.busy = true; if (A.onPause) try { A.onPause(); } catch (e) {} };
   const resume = () => { busy = A.busy = false; if (A.onResume) try { A.onResume(); } catch (e) {} };
@@ -37,6 +40,11 @@ const Ads = (() => {
         const C = await waitFor("CrazyGames", 8000); if (!C) return log("SDK не найден");
         await C.SDK.init(); sdk = C.SDK;
         try { const l = sdk.user && sdk.user.systemInfo && sdk.user.systemInfo.locale; if (l) lang = String(l).slice(0, 2); } catch (e) {}
+        // Портал может выключить звук (настройка muteAudio) — она главнее звука в самой игре.
+        try {
+          A.muted = !!(sdk.game.settings && sdk.game.settings.muteAudio);
+          sdk.game.addSettingsChangeListener((st) => { A.muted = !!(st && st.muteAudio); if (A.onMute) try { A.onMute(A.muted); } catch (e) {} });
+        } catch (e) {}
       } else if (platform === "poki") {
         const P = await waitFor("PokiSDK", 8000); if (!P) return log("SDK не найден");
         await P.init(); sdk = P;

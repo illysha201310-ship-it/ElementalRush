@@ -42,16 +42,34 @@ function shade(c, k) { return [clamp(c[0] * k, 0, 255), clamp(c[1] * k, 0, 255),
 
 // ---------------------------------------------------------------- сохранения и настройки
 const SAVE = {
-  get(k, d) { try { const v = localStorage.getItem("stihii_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem("stihii_" + k, JSON.stringify(v)); } catch (e) { /* приватный режим */ } },
+  get(k, d) { try { const v = Ads.store().getItem("stihii_" + k); return v === null || v === undefined ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { Ads.store().setItem("stihii_" + k, JSON.stringify(v)); } catch (e) { /* приватный режим */ } },
 };
 const CFG = Object.assign({ lang: (navigator.language || "ru").startsWith("ru") || (navigator.language || "").startsWith("uk") ? "ru" : "en",
   device: ("ontouchstart" in window || navigator.maxTouchPoints > 0) ? "phone" : "pc", sound: 0.7, music: 0.5 }, SAVE.get("cfg", {}));
 function saveCfg() { SAVE.set("cfg", CFG); }
 // Язык площадки (Яндекс Игры требуют язык из настроек портала). Свой выбор игрока в меню паузы потом сохраняется как обычно.
+// CrazyGames: сохранения живут в Data-модуле. Старые локальные переносим туда, затем перечитываем настройки.
+Ads.ready.then(() => {
+  if (Ads.store() === localStorage) return;
+  try {
+    const D = Ads.store();
+    for (const k of ["cfg", "langPicked", "storySeen", "bestFloor"]) {
+      const lv = localStorage.getItem("stihii_" + k), dv = D.getItem("stihii_" + k);
+      if (lv !== null && (dv === null || dv === undefined)) D.setItem("stihii_" + k, lv);
+    }
+    Object.assign(CFG, SAVE.get("cfg", {}));
+    applyMute();
+  } catch (e) {}
+});
 Ads.ready.then(() => { const l = Ads.lang(); if (l && !SAVE.get("langPicked", false)) CFG.lang = /^(ru|uk|be|kk|uz)$/.test(l) ? "ru" : "en"; });
 Ads.onPause = () => { try { if (AUDIO.master) AUDIO.master.gain.value = 0; if (AUDIO.ac) AUDIO.ac.suspend(); } catch (e) {} };
-Ads.onResume = () => { try { if (AUDIO.ac) AUDIO.ac.resume(); if (AUDIO.master) AUDIO.master.gain.value = CFG.sound; } catch (e) {} for (const k in IN.keys) IN.keys[k] = false; IN.clicks.length = 0; IN.mdown = false; };
+// Звук с учётом запрета от портала (CrazyGames muteAudio).
+const vol = (v) => (Ads.muted ? 0 : v);
+function applyMute() { try { if (AUDIO.master) AUDIO.master.gain.value = vol(CFG.sound); if (MUSIC.gain) MUSIC.gain.gain.value = vol(CFG.music * 0.18); } catch (e) {} }
+Ads.onMute = () => applyMute();
+Ads.ready.then(() => applyMute());
+Ads.onResume = () => { try { if (AUDIO.ac) AUDIO.ac.resume(); if (AUDIO.master) AUDIO.master.gain.value = vol(CFG.sound); } catch (e) {} for (const k in IN.keys) IN.keys[k] = false; IN.clicks.length = 0; IN.mdown = false; };
 // Свернул вкладку — звук выключен, бой на паузе (требование порталов, в том числе Яндекс Игр).
 document.addEventListener("visibilitychange", () => {
   try {
@@ -125,7 +143,7 @@ const AUDIO = {
     if (this.ac) { if (this.ac.state === "suspended") this.ac.resume(); return; }
     try {
       this.ac = new (window.AudioContext || window.webkitAudioContext)();
-      this.master = this.ac.createGain(); this.master.gain.value = CFG.sound; this.master.connect(this.ac.destination);
+      this.master = this.ac.createGain(); this.master.gain.value = vol(CFG.sound); this.master.connect(this.ac.destination);
       MUSIC.start();
     } catch (e) { this.ac = null; }
   },
@@ -145,14 +163,14 @@ const AUDIO = {
     g.gain.setValueAtTime(S[4], now); g.gain.exponentialRampToValueAtTime(0.0008, now + S[2]);
     o.connect(g); g.connect(this.master); o.start(now); o.stop(now + S[2] + 0.02);
   },
-  setVol(v) { CFG.sound = v; if (this.master) this.master.gain.value = v; saveCfg(); },
+  setVol(v) { CFG.sound = v; if (this.master) this.master.gain.value = vol(v); saveCfg(); },
 };
 // спокойная музыка: мягкие аккорды (в духе пасторальных саундтреков), генерируется на лету
 const MUSIC = {
   gain: null, t: 0, chords: [[57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 67], [52, 55, 59, 64]],
   start() {
     const ac = AUDIO.ac; if (!ac) return;
-    this.gain = ac.createGain(); this.gain.gain.value = CFG.music * 0.18; this.gain.connect(ac.destination);
+    this.gain = ac.createGain(); this.gain.gain.value = vol(CFG.music * 0.18); this.gain.connect(ac.destination);
     let i = 0;
     const step = () => {
       if (!AUDIO.ac) return;
@@ -179,7 +197,7 @@ const MUSIC = {
     };
     step();
   },
-  setVol(v) { CFG.music = v; if (this.gain) this.gain.gain.value = v * 0.18; saveCfg(); },
+  setVol(v) { CFG.music = v; if (this.gain) this.gain.gain.value = vol(v * 0.18); saveCfg(); },
 };
 
 // защита: отрицательный радиус в анимации не должен ронять игру
