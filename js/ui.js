@@ -338,7 +338,8 @@ function drawCards() {
     ctx.globalAlpha = 1;
     if (pop >= 1) BUTTONS.push([x, y, cw, ch, () => chooseCard(i), "click"]);
   });
-  if (CFG.device === "pc") txt(L("клик или 1–3", "click or 1–3"), V.W / 2, V.H - 30, 15, "#bfb2a0", "center");
+  if (GS.player.rerolls > 0 && GS.cardT > 0.4) button(V.W / 2 - 130, V.H - 100, 260, 48, L("↻ Перебросить (", "↻ Reroll (") + GS.player.rerolls + ")", rerollCards, { size: 18, col: [96, 70, 120] });
+  if (CFG.device === "pc") txt(L("клик или 1–3", "click or 1–3") + (GS.player.rerolls > 0 ? L(" · R — переброс", " · R — reroll") : ""), V.W / 2, V.H - 30, 15, "#bfb2a0", "center");
 }
 
 // ================================================================ меню
@@ -364,8 +365,9 @@ function drawTitle() {
   txt(CFG.device === "pc" ? L("WASD — ходьба · мышь — прицел · Пробел — рывок", "WASD — move · mouse — aim · Space — dash")
     : L("палец слева — ходьба · кнопка справа — рывок · атаки сами", "left thumb — move · right button — dash · attacks are automatic"), cx, 392, 15, "#d8cbb4", "center");
   button(cx - 160, 420, 320, 80, L("ИГРАТЬ", "PLAY"), playPressed, { col: [150, 96, 40], size: 34, font: TITLE, touch: false });
-  button(cx - 160, 525, 150, 50, CFG.lang === "ru" ? "English" : "Русский", () => { CFG.lang = CFG.lang === "ru" ? "en" : "ru"; SAVE.set("langPicked", true); saveCfg(); }, { size: 18 });
-  button(cx + 10, 525, 150, 50, L("Звук: ", "Sound: ") + (CFG.sound > 0 ? L("вкл", "on") : L("выкл", "off")), () => { AUDIO.setVol(CFG.sound > 0 ? 0 : 0.7); MUSIC.setVol(CFG.sound > 0 ? 0.5 : 0); }, { size: 18 });
+  button(cx - 260, 525, 150, 50, CFG.lang === "ru" ? "English" : "Русский", () => { CFG.lang = CFG.lang === "ru" ? "en" : "ru"; SAVE.set("langPicked", true); saveCfg(); }, { size: 18 });
+  button(cx - 100, 525, 200, 50, L("✦ Улучшения", "✦ Upgrades") + (META.sparks() ? " · " + META.sparks() : ""), () => openUpgrades("title"), { size: 18, col: [96, 70, 120] });
+  button(cx + 110, 525, 150, 50, L("Звук: ", "Sound: ") + (CFG.sound > 0 ? L("вкл", "on") : L("выкл", "off")), () => { AUDIO.setVol(CFG.sound > 0 ? 0 : 0.7); MUSIC.setVol(CFG.sound > 0 ? 0.5 : 0); }, { size: 18 });
   const best = SAVE.get("bestFloor", 0);
   if (best) txt(L("Лучший результат: этаж ", "Best: floor ") + best, cx, 605, 16, "#ffe7b0", "center");
   if (IS_IOS && !STANDALONE) txt(L("Во весь экран: Safari → «Поделиться» → «На экран Домой»", "Fullscreen: Safari → Share → Add to Home Screen"), cx, 640, 15, "#ffe7b0", "center");
@@ -444,21 +446,31 @@ function drawEnd(win) {
   txt(L(`Волна ${GS.wave} · уровень ${GS.player.lvl} · врагов ${GS.kills}`, `Wave ${GS.wave} · level ${GS.player.lvl} · ${GS.kills} enemies`), V.W / 2, 240, 22, "#f2e6d0", "center");
   if (GS.newBest) txt(L("Новый рекорд: этаж ", "New best: floor ") + GS.bestFloor + "!", V.W / 2, 272, 20, "#ffd98a", "center", TITLE);
   else if (GS.bestFloor) txt(L("Рекорд: этаж ", "Best: floor ") + GS.bestFloor, V.W / 2, 272, 16, "#d8cbb4", "center");
+  if (GS.runSparks) txt(L("Искры: +", "Sparks: +") + GS.runSparks + " ✦" + (GS.sparksDoubled ? "  (x2)" : "") + L("  · всего ", "  · total ") + META.sparks(), V.W / 2, 304, 20, "#ffe7b0", "center");
   if (GS.deadT > 0.8 || win) {
+    const cx = V.W / 2;
     const canRevive = !win && Ads.hasRewarded() && !GS.player.adRevived;
-    const y0 = canRevive ? 380 : 300;
-    if (canRevive) button(V.W / 2 - 190, 290, 380, 72, L("▶ Воскреснуть (реклама)", "▶ Revive (watch ad)"), adRevive, { size: 22, col: [60, 120, 70] });
-    button(V.W / 2 - 150, y0, 300, 66, L("Ещё раз", "Try again"), () => newRunWithAd(GS.player.cls), { size: 24, col: [150, 96, 40] });
-    button(V.W / 2 - 150, y0 + 85, 300, 60, L("В меню", "Menu"), () => { GS.mode = "menu"; MENU.screen = "title"; }, { size: 20 });
+    const canDouble = Ads.hasRewarded() && !GS.sparksDoubled && GS.runSparks > 0;
+    if (canRevive && canDouble) {
+      button(cx - 310, 330, 300, 64, L("▶ Воскреснуть (реклама)", "▶ Revive (watch ad)"), adRevive, { size: 19, col: [60, 120, 70] });
+      button(cx + 10, 330, 300, 64, L("▶ x2 Искры (реклама)", "▶ x2 Sparks (ad)"), adDoubleSparks, { size: 19, col: [120, 90, 40] });
+    } else if (canRevive) button(cx - 190, 330, 380, 64, L("▶ Воскреснуть (реклама)", "▶ Revive (watch ad)"), adRevive, { size: 22, col: [60, 120, 70] });
+    else if (canDouble) button(cx - 190, 330, 380, 64, L("▶ x2 Искры (реклама)", "▶ x2 Sparks (ad)"), adDoubleSparks, { size: 22, col: [120, 90, 40] });
+    const y0 = canRevive || canDouble ? 414 : 340;
+    button(cx - 150, y0, 300, 64, L("Ещё раз", "Try again"), () => newRunWithAd(GS.player.cls), { size: 24, col: [150, 96, 40] });
+    button(cx - 250, y0 + 82, 240, 56, L("✦ Улучшения", "✦ Upgrades"), () => openUpgrades("title"), { size: 19, col: [96, 70, 120] });
+    button(cx + 10, y0 + 82, 240, 56, L("В меню", "Menu"), () => { GS.mode = "menu"; MENU.screen = "title"; }, { size: 20 });
   }
 }
 
 // ================================================================ клавиши
 function onKey(code) {
   if (GS.mode === "cards" && /^Digit[1-4]$/.test(code) && GS.cardT > 0.5) chooseCard(+code.slice(5) - 1);
+  if (GS.mode === "cards" && code === "KeyR") rerollCards();
   if (code === "Escape") { if (GS.mode === "play") GS.mode = "pause"; else if (GS.mode === "pause") GS.mode = "play"; }
   if (GS.mode === "story" && (code === "Space" || code === "Enter")) { GS.storyI++; GS.storyT = 0; IN.dash = false; if (GS.storyI >= STORY.length) { GS.mode = "play"; openCards(); } }
-  if (GS.mode === "menu" && code === "Enter") { if (MENU.screen === "title") playPressed(); else startRun(); }
+  if (GS.mode === "menu" && code === "Enter") { if (MENU.screen === "title") playPressed(); else if (MENU.screen === "heroes") startRun(); }
+  if (GS.mode === "menu" && code === "Escape" && MENU.screen === "meta") MENU.screen = "title";
 }
 
 // ================================================================ главный цикл
@@ -470,7 +482,7 @@ function frame(now) {
   ctx.setTransform(SCALE * DPR, 0, 0, SCALE * DPR, OFFX * DPR, OFFY * DPR);
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, V.W, V.H); ctx.clip();
   BUTTONS = [];
-  if (GS.mode === "menu") { GS.t += dt; MENU.screen === "heroes" ? drawHeroes() : drawTitle(); }
+  if (GS.mode === "menu") { GS.t += dt; MENU.screen === "heroes" ? drawHeroes() : MENU.screen === "meta" ? drawUpgrades() : drawTitle(); }
   else {
     if (!Ads.busy) update(dt);
     if (GS.mode === "story") drawStory();

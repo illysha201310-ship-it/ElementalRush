@@ -59,6 +59,9 @@ function newGame(cls, fromMenu = false) {
   GS.player = { x: 0, y: 0, r: 16, cls, face: 1, t: 0, atk: 0, hp: H.hp, maxhp: H.hp, baseSpeed: H.speed, inv: 0,
     dashCd: 0, charges: 2, dashT: 0, dvx: 0, dvy: 0, lvl: 1, xp: 0, counts: {}, perks: {}, basic: { cd: 0, count: 0, dmg: 0, rate: 0 },
     curseUntil: 0, invis: 0, hurtFlash: 0, items: [], coins: 0 };
+  // мета-прогресс: снимок постоянных улучшений на этот забег
+  GS.meta = META.bonus(); GS.player.rerolls = GS.meta.rerolls;
+  GS.bossKills = 0; GS.runSparks = 0; GS.sparksBase = 0; GS.sparksDoubled = false;
   GS.branches = []; GS.abilities = []; GS.extra = [];
   GS.enemies = []; GS.projs = []; GS.zones = []; GS.strikes = []; GS.parts = []; GS.texts = []; GS.gems = []; GS.beams = []; GS.rings = []; GS.summons = [];
   GS.wave = 0; GS.biome = 0; GS.spawnLeft = 0; GS.spawnT = 0; GS.waveDelay = 2.5; GS.kills = 0; GS.time = 0; GS.banner = null; GS.shake = 0;
@@ -85,10 +88,11 @@ function recalc() {
   const p = GS.player, c = p.counts, pk = p.perks, H = HEROES[p.cls];
   const n = (e) => c[e] || 0;
   const old = p.maxhp;
-  p.maxhp = Math.round(H.hp + 12 * n("E") + 10 * n("N") + 25 * (pk.hp || 0));
+  const mb = GS.meta || META.bonus({});
+  p.maxhp = Math.round(H.hp + mb.hp + 12 * n("E") + 10 * n("N") + 25 * (pk.hp || 0));
   p.hp = Math.min(p.maxhp, p.hp + Math.max(0, p.maxhp - old));
-  p.dmgMult = (1 + 0.06 * n("F") + 0.03 * n("D") + 0.03 * n("L")) * (1 + 0.15 * (pk.dmg || 0)) * (p.cls === "mage" ? 1.1 : 1);
-  p.speed = p.baseSpeed * 1.06 * (1 + 0.04 * n("A") + 0.1 * (pk.speed || 0));
+  p.dmgMult = (1 + 0.06 * n("F") + 0.03 * n("D") + 0.03 * n("L")) * (1 + 0.15 * (pk.dmg || 0)) * (p.cls === "mage" ? 1.1 : 1) * mb.dmg;
+  p.speed = p.baseSpeed * 1.06 * (1 + 0.04 * n("A") + 0.1 * (pk.speed || 0)) * mb.speed;
   p.cdr = Math.max(0.4, (1 - 0.03 * n("A")) * Math.pow(0.9, pk.cdr || 0));
   p.regen = 0.25 * n("W") + 0.5 * n("N") + 0.8 * (pk.regen || 0);
   p.crit = Math.min(0.5, 0.04 * n("C") + (p.cls === "archer" ? 0.12 : 0));
@@ -210,7 +214,7 @@ function killEnemy(e) {
   if (rm && rm.props && e.boss) for (let i = 0; i < 10; i++) rm.props.push({ type: "coin", x: e.x + rnd(-60, 60), y: e.y + rnd(-60, 60), r: 10, hp: 0 });
   if (hasItem("bomb") && !e.boss) { ring(e.x, e.y, 70, [255, 150, 70], 0.3); for (const o of GS.enemies) if (o !== e && !o.dead && (o.x - e.x) ** 2 + (o.y - e.y) ** 2 < 70 * 70) setTimeout(() => !o.dead && hitEnemy(o, 12 * GS.player.dmgMult), 0); }
   if (e.boss) {
-    GS.boss = null; GS.shake = 14; AUDIO.play("boom");
+    GS.boss = null; GS.shake = 14; AUDIO.play("boom"); GS.bossKills = (GS.bossKills || 0) + 1;
     if (GS.extra.length < DATA.extra.length) GS.cardQueue.push("unlock");
     GS.bossDown = true;
   } else AUDIO.play("hit");
@@ -226,7 +230,7 @@ function hurtPlayer(dmg) {
   if (p.hp <= 0 && hasItem("phoenix") && !p.revived) { p.revived = true; p.hp = p.maxhp * 0.5; p.inv = 2; burst(p.x, p.y - 20, [255, 170, 80], 50, 320); GS.banner = { title: L("Феникс!", "Phoenix!"), sub: L("Ты восстал из пепла", "You rose from the ashes"), t: 2 }; return; }
   if (p.hp <= 0) { p.hp = 0; GS.mode = "dead"; GS.deadT = 0; saveBest(); }
 }
-function saveBest() { const f = (GS.floor ? GS.floor.fi : 0) + 1, b = SAVE.get("bestFloor", 0); if (f > b) { SAVE.set("bestFloor", f); if (b > 0) GS.newBest = true; } GS.bestFloor = Math.max(f, b); }
+function saveBest() { const f = (GS.floor ? GS.floor.fi : 0) + 1, b = SAVE.get("bestFloor", 0); if (f > b) { SAVE.set("bestFloor", f); if (b > 0) GS.newBest = true; } GS.bestFloor = Math.max(f, b); awardSparks(); }
 
 // ---------------------------------------------------------------- эффекты
 function burst(x, y, col, n, sp) {
@@ -587,7 +591,7 @@ function waveTick(dt) {
 function xpNext(l) { return Math.round(5 + l * 4 + l * l * 0.6); }
 function gainXp(v) {
   const p = GS.player;
-  p.xp += v;
+  p.xp += v * (GS.meta ? GS.meta.xp : 1);
   while (p.xp >= xpNext(p.lvl)) { p.xp -= xpNext(p.lvl); p.lvl++; GS.cardQueue.push("level"); AUDIO.play("level"); ring(p.x, p.y - 20, 120, [255, 230, 150], 0.6); }
   if (GS.cardQueue.length && GS.mode === "play") openCards();
 }
@@ -657,12 +661,21 @@ function openCards() {
   if (!cards.length) { if (GS.cardQueue.length) openCards(); return; }
   GS.cards = cards; GS.cardKind = kind; GS.cardT = 0; GS.mode = "cards";
 }
+// Переброс карточек (постоянное улучшение «Второй взгляд»)
+function rerollCards() {
+  const p = GS.player;
+  if (GS.mode !== "cards" || !p || !(p.rerolls > 0) || GS.cardT < 0.4) return;
+  const cards = rollCards(GS.cardKind); if (!cards.length) return;
+  p.rerolls--; GS.cards = cards; GS.cardT = 0; AUDIO.play("card");
+}
 function chooseCard(i) {
   const c = GS.cards[i]; if (!c) return;
   const p = GS.player;
   AUDIO.play("card");
   if (c.type === "elem") {
     if (c.row >= GS.branches.length) GS.branches.push(c.e); else GS.branches[c.row] += c.e;
+    // «Дар стихий»: после первой стихии — ещё одно простое заклинание другой стихии
+    if (GS.cardKind === "start" && GS.meta && GS.meta.spell && GS.branches.length === 1) GS.branches.push(pick(ORDER.filter((e) => e !== c.e)));
     rebuildAbilities();
     text(p.x, p.y - 80, c.title, recColor(c.rec), true);
   } else if (c.type === "unlock") { GS.extra.push(c.e); GS.cardQueue.unshift("level"); }
