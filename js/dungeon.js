@@ -107,6 +107,7 @@ function roomTick(dt) {
   // вошёл в боевую комнату — двери закрываются
   const inner = roomAt(p.x, p.y, 110);
   if (inner && inner.state === "idle" && (inner.kind === "fight" || inner.kind === "boss")) {
+    clearStarters();
     inner.state = "fight"; GS.cur = inner; GS.shake = 6; AUDIO.play("boom"); p.shieldUsed = false;
     if (inner.kind === "boss") {
       const kind = DATA.bossOf[F.bid] || "brute";
@@ -151,7 +152,7 @@ function roomTick(dt) {
     }
   }
   // появление врагов со вспышкой-предупреждением
-  for (const s of GS.spawnFx) { s.t -= dt; if (s.t <= 0) { spawnEnemy(s.kind, s.x, s.y); burst(s.x, s.y - 10, [255, 120, 160], 10, 180); } }
+  for (const s of GS.spawnFx) { s.t -= dt; if (s.t <= 0) { const e = spawnEnemy(s.kind, s.x, s.y); if (s.starter) { e.starter = true; e.hp = e.maxhp = e.hp * 0.6; e.speed *= 0.8; } burst(s.x, s.y - 10, [255, 120, 160], 10, 180); } }
   GS.spawnFx = GS.spawnFx.filter((s) => s.t > 0);
 }
 function queueWave(m) {
@@ -175,6 +176,22 @@ function setFloor(fi) {
   GS.cam = { x: s.cx - V.W / 2, y: s.cy - V.H / 2 };
   GS.banner = { title: nm(DATA.biomes[fi]), sub: L("Этаж ", "Floor ") + (fi + 1), t: 3 };
   if (fi > 0 && GS.extra.length < DATA.extra.length) GS.cardQueue.push("unlock");
+  if (fi === 0) queueStarters(s);
+}
+// Первые секунды: в стартовой комнате сразу несколько слабых врагов, чтобы бой начинался мгновенно.
+// Появляются после выбора первой стихии (spawnFx тикает только в режиме play); при входе в боевую комнату
+// оставшиеся «стартовые» враги исчезают, чтобы не застрять за запертыми дверями.
+function queueStarters(m) {
+  const kinds = ["imp", "ghoul", "imp", "ghoul", "imp", "ghoul"].filter((k) => DATA.enemies[k]);
+  kinds.forEach((kind, i) => {
+    const a = (i / kinds.length) * Math.PI * 2 + rnd(-0.3, 0.3), d = rnd(250, 330);
+    const x = clamp(m.cx + Math.cos(a) * d, m.x + 90, m.x + m.w - 90), y = clamp(m.cy + Math.sin(a) * d * 0.75, m.y + 90, m.y + m.h - 90);
+    GS.spawnFx.push({ x, y, t: 0.7 + i * 0.25, kind, starter: true });
+  });
+}
+function clearStarters() {
+  for (const e of GS.enemies) if (e.starter && !e.dead) { e.dead = true; burst(e.x, e.y - 10, [255, 120, 160], 8, 140); }
+  GS.spawnFx = GS.spawnFx.filter((s) => !s.starter);
 }
 
 // ---------------------------------------------------------------- отрисовка
