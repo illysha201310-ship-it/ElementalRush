@@ -41,9 +41,21 @@ function mixc(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(
 function shade(c, k) { return [clamp(c[0] * k, 0, 255), clamp(c[1] * k, 0, 255), clamp(c[2] * k, 0, 255)]; }
 
 // ---------------------------------------------------------------- сохранения и настройки
+// Если хранилище площадки (Data-модуль CrazyGames) бросает исключение — пишем и читаем localStorage, сохранение не теряется.
 const SAVE = {
-  get(k, d) { try { const v = Ads.store().getItem("stihii_" + k); return v === null || v === undefined ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { Ads.store().setItem("stihii_" + k, JSON.stringify(v)); } catch (e) { /* приватный режим */ } },
+  _ls(k, d) { try { const v = localStorage.getItem("stihii_" + k); return v === null || v === undefined ? d : JSON.parse(v); } catch (e) { return d; } },
+  get(k, d) {
+    try {
+      const S = Ads.store(), v = S.getItem("stihii_" + k);
+      if (v === null || v === undefined) return S === localStorage ? d : this._ls(k, d);
+      return JSON.parse(v);
+    } catch (e) { return this._ls(k, d); }
+  },
+  set(k, v) {
+    const s = JSON.stringify(v);
+    try { Ads.store().setItem("stihii_" + k, s); }
+    catch (e) { try { localStorage.setItem("stihii_" + k, s); } catch (e2) { /* приватный режим */ } }
+  },
 };
 const CFG = Object.assign({ lang: (navigator.language || "ru").startsWith("ru") || (navigator.language || "").startsWith("uk") ? "ru" : "en",
   device: ("ontouchstart" in window || navigator.maxTouchPoints > 0) ? "phone" : "pc", sound: 0.7, music: 0.5 }, SAVE.get("cfg", {}));
@@ -54,7 +66,7 @@ Ads.ready.then(() => {
   if (Ads.store() === localStorage) return;
   try {
     const D = Ads.store();
-    for (const k of ["cfg", "langPicked", "storySeen", "bestFloor", "runs"]) {
+    for (const k of ["cfg", "langPicked", "storySeen", "bestFloor", "runs", "sparks", "meta"]) {
       const lv = localStorage.getItem("stihii_" + k), dv = D.getItem("stihii_" + k);
       if (lv !== null && (dv === null || dv === undefined)) D.setItem("stihii_" + k, lv);
     }
