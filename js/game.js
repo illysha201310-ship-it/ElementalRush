@@ -54,6 +54,7 @@ function recColor(r) {
 // ---------------------------------------------------------------- новая игра
 function newGame(cls, fromMenu = false) {
   const runsBefore = SAVE.get("runs", 0); SAVE.set("runs", runsBefore + 1);
+  GS.firstRun = runsBefore === 0; GS.newBest = false;
   const H = HEROES[cls];
   GS.player = { x: 0, y: 0, r: 16, cls, face: 1, t: 0, atk: 0, hp: H.hp, maxhp: H.hp, baseSpeed: H.speed, inv: 0,
     dashCd: 0, charges: 2, dashT: 0, dvx: 0, dvy: 0, lvl: 1, xp: 0, counts: {}, perks: {}, basic: { cd: 0, count: 0, dmg: 0, rate: 0 },
@@ -225,7 +226,7 @@ function hurtPlayer(dmg) {
   if (p.hp <= 0 && hasItem("phoenix") && !p.revived) { p.revived = true; p.hp = p.maxhp * 0.5; p.inv = 2; burst(p.x, p.y - 20, [255, 170, 80], 50, 320); GS.banner = { title: L("Феникс!", "Phoenix!"), sub: L("Ты восстал из пепла", "You rose from the ashes"), t: 2 }; return; }
   if (p.hp <= 0) { p.hp = 0; GS.mode = "dead"; GS.deadT = 0; saveBest(); }
 }
-function saveBest() { const f = (GS.floor ? GS.floor.fi : 0) + 1, b = SAVE.get("bestFloor", 0); if (f > b) SAVE.set("bestFloor", f); }
+function saveBest() { const f = (GS.floor ? GS.floor.fi : 0) + 1, b = SAVE.get("bestFloor", 0); if (f > b) { SAVE.set("bestFloor", f); if (b > 0) GS.newBest = true; } GS.bestFloor = Math.max(f, b); }
 
 // ---------------------------------------------------------------- эффекты
 function burst(x, y, col, n, sp) {

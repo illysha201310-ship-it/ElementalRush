@@ -285,6 +285,12 @@ function drawHUD() {
     const jx = clamp(IN.joy.x - IN.joy.ox, -60, 60), jy = clamp(IN.joy.y - IN.joy.oy, -60, 60);
     ctx.fillStyle = "rgba(255,240,210,0.6)"; ctx.beginPath(); ctx.arc(IN.joy.ox + jx, IN.joy.oy + jy, 28, 0, 6.283); ctx.fill();
   } else if (phone && GS.time < 8) txt(L("← палец здесь — ходьба", "← thumb here to move"), 40, V.H / 2, 18, "rgba(255,240,210,0.8)", "left");
+  // первый забег на ПК: короткая подсказка управления (атаки автоматические — главное двигаться и уворачиваться)
+  if (!phone && GS.firstRun && GS.time < 10) {
+    ctx.globalAlpha = Math.min(1, (10 - GS.time) / 1.5);
+    txt(L("WASD — ходьба · Пробел — рывок · атаки бьют сами", "WASD — move · Space — dash · attacks are automatic"), V.W / 2, V.H - 130, 20, "#ffe7b0", "center");
+    ctx.globalAlpha = 1;
+  }
   if (GS.banner) {
     const b = GS.banner, a = Math.min(1, b.t * 1.5);
     ctx.globalAlpha = a;
@@ -436,6 +442,8 @@ function drawEnd(win) {
   ctx.fillStyle = "rgba(14,10,20,0.75)"; ctx.fillRect(0, 0, V.W, V.H);
   txt(win ? L("ПОБЕДА!", "VICTORY!") : L("Ты пал…", "You fell…"), V.W / 2, 170, 64, win ? "#ffd98a" : "#ff8a8a", "center", TITLE);
   txt(L(`Волна ${GS.wave} · уровень ${GS.player.lvl} · врагов ${GS.kills}`, `Wave ${GS.wave} · level ${GS.player.lvl} · ${GS.kills} enemies`), V.W / 2, 240, 22, "#f2e6d0", "center");
+  if (GS.newBest) txt(L("Новый рекорд: этаж ", "New best: floor ") + GS.bestFloor + "!", V.W / 2, 272, 20, "#ffd98a", "center", TITLE);
+  else if (GS.bestFloor) txt(L("Рекорд: этаж ", "Best: floor ") + GS.bestFloor, V.W / 2, 272, 16, "#d8cbb4", "center");
   if (GS.deadT > 0.8 || win) {
     const canRevive = !win && Ads.hasRewarded() && !GS.player.adRevived;
     const y0 = canRevive ? 380 : 300;
