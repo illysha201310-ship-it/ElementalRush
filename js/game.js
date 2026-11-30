@@ -52,7 +52,8 @@ function recColor(r) {
 }
 
 // ---------------------------------------------------------------- новая игра
-function newGame(cls) {
+function newGame(cls, fromMenu = false) {
+  const runsBefore = SAVE.get("runs", 0); SAVE.set("runs", runsBefore + 1);
   const H = HEROES[cls];
   GS.player = { x: 0, y: 0, r: 16, cls, face: 1, t: 0, atk: 0, hp: H.hp, maxhp: H.hp, baseSpeed: H.speed, inv: 0,
     dashCd: 0, charges: 2, dashT: 0, dvx: 0, dvy: 0, lvl: 1, xp: 0, counts: {}, perks: {}, basic: { cd: 0, count: 0, dmg: 0, rate: 0 },
@@ -66,7 +67,8 @@ function newGame(cls) {
   recalc();
   GS.cardQueue.push("start");   // первая карточка — первая стихия
   GS.drone = null;
-  if (!SAVE.get("storySeen", false)) { SAVE.set("storySeen", true); GS.mode = "story"; GS.storyI = 0; GS.storyT = 0; }
+  // Первый забег — сразу в бой; пролог показываем позже, когда игрок сам начинает забег из меню (уже «зацепился»).
+  if (!SAVE.get("storySeen", false) && runsBefore > 0 && fromMenu) { SAVE.set("storySeen", true); GS.mode = "story"; GS.storyI = 0; GS.storyT = 0; }
   else { GS.mode = "play"; openCards(); }
 }
 function setBiome(i) {

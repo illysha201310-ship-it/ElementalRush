@@ -357,7 +357,7 @@ function drawTitle() {
   button(cx + 10, 310, 240, 64, L("📱  Телефон", "📱  Phone"), () => { CFG.device = "phone"; saveCfg(); tryFullscreen(); }, { sel: CFG.device === "phone", size: 24 });
   txt(CFG.device === "pc" ? L("WASD — ходьба · мышь — прицел · Пробел — рывок", "WASD — move · mouse — aim · Space — dash")
     : L("палец слева — ходьба · кнопка справа — рывок · атаки сами", "left thumb — move · right button — dash · attacks are automatic"), cx, 392, 15, "#d8cbb4", "center");
-  button(cx - 160, 420, 320, 80, L("ИГРАТЬ", "PLAY"), () => { MENU.screen = "heroes"; }, { col: [150, 96, 40], size: 34, font: TITLE, touch: false });
+  button(cx - 160, 420, 320, 80, L("ИГРАТЬ", "PLAY"), playPressed, { col: [150, 96, 40], size: 34, font: TITLE, touch: false });
   button(cx - 160, 525, 150, 50, CFG.lang === "ru" ? "English" : "Русский", () => { CFG.lang = CFG.lang === "ru" ? "en" : "ru"; SAVE.set("langPicked", true); saveCfg(); }, { size: 18 });
   button(cx + 10, 525, 150, 50, L("Звук: ", "Sound: ") + (CFG.sound > 0 ? L("вкл", "on") : L("выкл", "off")), () => { AUDIO.setVol(CFG.sound > 0 ? 0 : 0.7); MUSIC.setVol(CFG.sound > 0 ? 0.5 : 0); }, { size: 18 });
   const best = SAVE.get("bestFloor", 0);
@@ -390,13 +390,16 @@ function drawHeroes() {
   button(cx - 150, V.H - 100, 300, 70, L("В БОЙ!", "FIGHT!"), startRun, { col: [150, 96, 40], size: 30, font: TITLE });
   button(30, V.H - 90, 140, 52, L("Назад", "Back"), () => { MENU.screen = "title"; }, { size: 18 });
 }
-function startRun() { AUDIO.unlock(); if (CFG.device === "phone") tryFullscreen(); newRunWithAd(MENU.sel); }
+// Новичок (ещё ни одного забега) по «Играть» сразу попадает в бой героем по умолчанию — без экрана выбора.
+const isNewPlayer = () => !SAVE.get("runs", 0) && !SAVE.get("bestFloor", 0);
+function playPressed() { if (isNewPlayer()) startRun(); else MENU.screen = "heroes"; }
+function startRun() { AUDIO.unlock(); if (CFG.device === "phone") tryFullscreen(); newRunWithAd(MENU.sel, true); }
 // Межуровневая реклама: только в естественной паузе — перед новым забегом и при переходе на следующий этаж.
 let RUNS = 0;
-function newRunWithAd(cls) {
+function newRunWithAd(cls, fromMenu = false) {
   if (Ads.busy) return;
-  if (RUNS++ === 0) return newGame(cls);
-  Ads.interstitial("new_run").then(() => newGame(cls));
+  if (RUNS++ === 0) return newGame(cls, fromMenu);
+  Ads.interstitial("new_run").then(() => newGame(cls, fromMenu));
 }
 // Награда за рекламу: воскрешение один раз за забег.
 function adRevive() {
@@ -447,7 +450,7 @@ function onKey(code) {
   if (GS.mode === "cards" && /^Digit[1-4]$/.test(code) && GS.cardT > 0.5) chooseCard(+code.slice(5) - 1);
   if (code === "Escape") { if (GS.mode === "play") GS.mode = "pause"; else if (GS.mode === "pause") GS.mode = "play"; }
   if (GS.mode === "story" && (code === "Space" || code === "Enter")) { GS.storyI++; GS.storyT = 0; IN.dash = false; if (GS.storyI >= STORY.length) { GS.mode = "play"; openCards(); } }
-  if (GS.mode === "menu" && code === "Enter") { if (MENU.screen === "title") MENU.screen = "heroes"; else startRun(); }
+  if (GS.mode === "menu" && code === "Enter") { if (MENU.screen === "title") playPressed(); else startRun(); }
 }
 
 // ================================================================ главный цикл
