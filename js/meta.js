@@ -57,12 +57,13 @@ function adDoubleSparks() {
   });
 }
 function openUpgrades(back = "title") { GS.mode = "menu"; MENU.screen = "meta"; MENU.metaBack = back; }
+function openElements() { GS.mode = "menu"; MENU.screen = "elements"; }
 function drawUpgrades() {
   drawMenuBg();
   const cx = V.W / 2, portrait = V.H > V.W, ids = Object.keys(META_UPS);
-  txt(L("Улучшения", "Upgrades"), cx, 56, 42, "#ffd98a", "center", TITLE);
-  txt(L("Искры: ", "Sparks: ") + META.sparks() + " ✦", cx, 100, 22, "#ffe7b0", "center");
-  txt(L("Искры даются в конце каждого забега: за этаж, врагов и стражей", "Earn Sparks at the end of every run: floor, kills and guardians"), cx, 128, 14, "#d8cbb4", "center");
+  txt(L("Улучшения героя", "Hero Upgrades"), cx, 56, 42, "#7df0ff", "center", TITLE);
+  txt(L("Искры: ", "Sparks: ") + META.sparks() + " ✦", cx, 100, 22, "#d6f4ff", "center");
+  txt(L("Искры даются в конце каждого забега: за этаж, врагов и стражей", "Earn Sparks at the end of every run: floor, kills and guardians"), cx, 128, 14, "#9db2cf", "center");
   const cols = portrait ? 1 : 2, cw = portrait ? Math.min(V.W - 60, 560) : Math.min(520, (V.W - 100) / 2), ch = portrait ? 96 : 112, gap = 14;
   const x0 = cx - (cols * cw + (cols - 1) * gap) / 2, y0 = 150;
   const lv = META.levels(), have = META.sparks();
@@ -70,12 +71,13 @@ function drawUpgrades() {
     const U = META_UPS[id], l = lv[id] || 0, max = U[5].length, cost = l < max ? U[5][l] : null;
     const x = x0 + (i % cols) * (cw + gap), y = y0 + Math.floor(i / cols) * (ch + gap);
     panel(x, y, cw, ch, 0.86);
-    txt(U[0], x + 40, y + ch / 2, 34, "#ffd98a", "center");
-    txt(L(U[1], U[2]), x + 76, y + 26, 20, "#fff4e0", "left", TITLE);
-    wrapText(L(U[3], U[4]), x + 76, y + 50, cw - 240, 14, "#e6dac4", 1.25);
-    for (let k = 0; k < max; k++) { ctx.fillStyle = k < l ? "#ffd56e" : "rgba(255,255,255,0.18)"; ctx.beginPath(); ctx.arc(x + 82 + k * 18, y + ch - 22, 6, 0, 6.283); ctx.fill(); }
+    perkIcon(ctx, id, x + 40, y + ch / 2, 25);
+    txt(L(U[1], U[2]), x + 76, y + 26, 20, "#f4fbff", "left", TITLE);
+    wrapText(L(U[3], U[4]), x + 76, y + 50, cw - 240, 14, "#bccde6", 1.25);
+    for (let k = 0; k < max; k++) { ctx.fillStyle = k < l ? "#ffd060" : "rgba(255,255,255,0.18)"; ctx.beginPath(); ctx.arc(x + 82 + k * 18, y + ch - 22, 6, 0, 6.283); ctx.fill(); }
     if (cost === null) txt(L("МАКС.", "MAX"), x + cw - 80, y + ch / 2, 18, "#9fe0a0", "center");
-    else button(x + cw - 150, y + ch / 2 - 26, 136, 52, cost + " ✦", () => buyUpgrade(id), { size: 20, col: have >= cost ? [150, 96, 40] : [70, 60, 76], tc: have >= cost ? "#fff4e0" : "#a89c8c" });
+    else button(x + cw - 150, y + ch / 2 - 26, 136, 52, cost + " ✦", () => buyUpgrade(id), { size: 20, col: have >= cost ? [0, 128, 176] : [36, 44, 66], tc: have >= cost ? "#f4fbff" : "#7f8dab" });
   });
+  button(V.W - 270, V.H - 90, 240, 52, L("✦ Стихии", "✦ Elements"), () => openElements(), { size: 18, col: [112, 44, 150] });
   button(30, V.H - 90, 160, 52, L("Назад", "Back"), () => { MENU.screen = MENU.metaBack === "heroes" ? "heroes" : "title"; }, { size: 18 });
 }

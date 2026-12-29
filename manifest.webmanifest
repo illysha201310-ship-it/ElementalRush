@@ -7,8 +7,8 @@
   "scope": "./",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#120e18",
-  "theme_color": "#1c1426",
+  "background_color": "#04050f",
+  "theme_color": "#04050f",
   "categories": ["games", "entertainment"],
   "lang": "ru",
   "icons": [

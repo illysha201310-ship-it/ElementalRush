@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#1c1426">
+<meta name="theme-color" content="#04050f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Elemental Rush: Spell Survivors — Стихии</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #120e18; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  html, body { margin: 0; height: 100%; background: #04050f; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
   canvas { display: block; position: fixed; left: 0; top: 0; }
   #safe { position: fixed; visibility: hidden; pointer-events: none; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 </style>
@@ -22,16 +22,21 @@
 <body>
 <canvas id="game"></canvas>
 <div id="safe"></div>
-<script src="js/ads.js?v=0.7"></script>
-<script src="js/data.js?v=0.61"></script>
-<script src="js/content.js?v=0.61"></script>
-<script src="js/core.js?v=0.62"></script>
-<script src="js/art.js?v=0.61"></script>
-<script src="js/game.js?v=0.62"></script>
-<script src="js/isaac.js?v=0.61"></script>
-<script src="js/dungeon.js?v=0.61"></script>
-<script src="js/meta.js?v=0.62"></script>
-<script src="js/ui.js?v=0.62"></script>
+<script src="js/ads.js?v=0.9"></script>
+<script src="js/data.js?v=0.9"></script>
+<script src="js/content.js?v=0.9"></script>
+<script src="js/core.js?v=0.9"></script>
+<script src="js/icons.js?v=0.9"></script>
+<script src="js/mobs.js?v=0.9"></script>
+<script src="js/mobs2.js?v=0.9"></script>
+<script src="js/art.js?v=0.9"></script>
+<script src="js/balance.js?v=0.9"></script>
+<script src="js/game.js?v=0.9"></script>
+<script src="js/isaac.js?v=0.9"></script>
+<script src="js/dungeon.js?v=0.9"></script>
+<script src="js/meta.js?v=0.9"></script>
+<script src="js/mastery.js?v=0.9"></script>
+<script src="js/ui.js?v=0.9"></script>
 <script>
   if (Ads.platform === "none" && "serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>

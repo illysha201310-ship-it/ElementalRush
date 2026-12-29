@@ -1,18 +1,21 @@
 // Подземелье: этаж из комнат, соединённых коридорами (как в старой версии). Двери запираются, пока идёт бой.
 "use strict";
 const WALL = 28, CORR_W = 200, CELL_W = 1560, CELL_H = 1140;
+// [панель стены, тёмный кант, верхняя грань, неоновая полоса]
 const WALLS_ART = {
-  forest: [[122, 112, 92], [70, 62, 52], [176, 164, 128], [96, 150, 70]],
-  caves: [[86, 84, 116], [40, 38, 60], [130, 132, 170], [90, 140, 160]],
-  shroom: [[84, 104, 128], [42, 56, 76], [130, 156, 180], [90, 170, 160]],
-  ruins: [[178, 160, 132], [104, 92, 80], [220, 204, 168], [120, 156, 80]],
-  ash: [[110, 82, 70], [56, 38, 34], [160, 122, 100], [70, 50, 46]],
-  ice: [[170, 186, 210], [104, 118, 150], [222, 234, 248], [246, 250, 255]],
+  forest: [[26, 48, 54], [8, 16, 20], [58, 96, 98], [70, 255, 170]],
+  caves: [[38, 34, 74], [12, 10, 28], [84, 76, 140], [160, 130, 255]],
+  shroom: [[22, 50, 78], [8, 16, 30], [58, 104, 140], [255, 110, 225]],
+  ruins: [[62, 56, 64], [22, 18, 24], [124, 112, 110], [255, 200, 100]],
+  ash: [[60, 34, 38], [22, 10, 14], [116, 66, 58], [255, 100, 46]],
+  ice: [[52, 78, 116], [16, 26, 48], [120, 160, 200], [150, 225, 255]],
+  storm: [[52, 52, 78], [16, 16, 30], [116, 116, 150], [255, 232, 90]], mirror: [[34, 62, 66], [10, 20, 26], [110, 170, 170], [120, 255, 200]],
+  reactor: [[18, 58, 66], [6, 18, 24], [60, 130, 136], [255, 150, 60]], heart: [[64, 48, 78], [20, 14, 30], [160, 130, 180], [255, 235, 200]],
 };
-const VOID_ART = { forest: [18, 30, 24], caves: [12, 10, 26], shroom: [10, 24, 34], ruins: [34, 28, 24], ash: [30, 16, 12], ice: [40, 48, 72] };
+const VOID_ART = { forest: [5, 12, 18], caves: [9, 7, 24], shroom: [5, 12, 26], ruins: [14, 11, 18], ash: [17, 7, 11], ice: [9, 16, 34], storm: [10, 9, 22], mirror: [6, 16, 18], reactor: [3, 14, 18], heart: [15, 8, 24] };
 
 function makeFloor(fi, bid) {
-  const kinds = ["start", "fight", "fight", "treasure", "fight", "fight", "boss"];
+  const kinds = fi < 2 ? ["start", "fight", "fight", "treasure", "fight", "boss"] : ["start", "fight", "fight", "treasure", "fight", "fight", "boss"];
   let best = null;
   for (let attempt = 0; attempt < 40 && !best; attempt++) {
     const cells = [[0, 0]], used = new Set(["0,0"]);
@@ -116,7 +119,7 @@ function roomTick(dt) {
       GS.banner = { title: GS.boss.name, sub: L("Страж этажа", "Floor guardian"), t: 2.5 };
       inner.waves = 0;
     } else {
-      inner.waves = 2 + Math.floor(F.fi / 2);
+      inner.waves = 2 + (F.fi >= 3 ? 1 : 0) + (F.fi >= 7 ? 1 : 0);
       GS.banner = { title: L("Двери заперты!", "Doors locked!"), sub: L("Перебей всех в комнате", "Clear the room"), t: 1.8 };
       queueWave(inner);
     }
@@ -144,7 +147,7 @@ function roomTick(dt) {
   if (F.portal) {
     F.portal.t += dt;
     if ((p.x - F.portal.x) ** 2 + (p.y - F.portal.y) ** 2 < 60 * 60 && F.portal.t > 1) {
-      if (F.fi >= DATA.biomes.length - 1) { GS.mode = "win"; saveBest(); return; }
+      if (F.fi === DATA.biomes.length - 1 && !GS.endless) { GS.mode = "win"; saveBest(); return; }
       if (GS.adLock) return;
       GS.adLock = true;
       Ads.interstitial("next_floor").then(() => { GS.adLock = false; if (GS.floor === F) setFloor(F.fi + 1); });
@@ -152,29 +155,28 @@ function roomTick(dt) {
     }
   }
   // появление врагов со вспышкой-предупреждением
-  for (const s of GS.spawnFx) { s.t -= dt; if (s.t <= 0) { const e = spawnEnemy(s.kind, s.x, s.y); if (s.starter) { e.starter = true; e.hp = e.maxhp = e.hp * 0.6; e.speed *= 0.8; } burst(s.x, s.y - 10, [255, 120, 160], 10, 180); } }
+  for (const s of GS.spawnFx) { s.t -= dt; if (s.t <= 0) { const e = spawnEnemy(s.kind, s.x, s.y, false, s.champ); if (s.starter) { e.starter = true; e.hp = e.maxhp = e.hp * 0.6; e.speed *= 0.8; } burst(s.x, s.y - 10, [255, 120, 160], 10, 180); } }
   GS.spawnFx = GS.spawnFx.filter((s) => s.t > 0);
 }
 function queueWave(m) {
-  m.waves--; GS.wave++;
-  const F = GS.floor, n = 7 + F.fi * 3 + Math.floor(GS.wave / 2);
-  const kinds = Object.entries(DATA.biomes[F.fi].kinds).filter(([k, w]) => w <= 2 + GS.wave % 5).map(([k]) => k);
-  const pool = kinds.length ? kinds : Object.keys(DATA.biomes[F.fi].kinds);
+  m.waves--; GS.wave++; GS.floorWave = (GS.floorWave || 0) + 1;
+  const F = GS.floor, n = Math.min(24, 7 + Math.round(F.fi * 1.5) + rndi(0, 2)), pool = Object.keys(biomeAt(F.fi).kinds);
+  if (F.fi > 0 && Math.random() < 0.25 + F.fi * 0.04) { const [x, y] = randomInRoom(m, GS.player, 280); GS.spawnFx.push({ x, y, t: 0.9, kind: pick(pool), champ: true }); }   // чемпион
   for (let i = 0; i < n; i++) {
     const [x, y] = randomInRoom(m, GS.player, 240);
     GS.spawnFx.push({ x, y, t: 0.55 + i * 0.07, kind: pick(pool) });
   }
 }
 function setFloor(fi) {
-  const bid = DATA.biomes[fi].id;
-  GS.bid = bid; GS.biome = fi;
+  const bid = biomeAt(fi).id;
+  GS.bid = bid; GS.biome = fi; GS.later = []; GS.floorWave = 0;
   GS.floor = makeFloor(fi, bid);
   const s = GS.floor.rooms[0];
   GS.player.x = s.cx; GS.player.y = s.cy;
   GS.enemies = []; GS.projs = []; GS.zones = []; GS.strikes = []; GS.spawnFx = []; GS.cur = null; GS.boss = null;
-  GS.player.hp = GS.player.maxhp;
+  GS.player.hp = Math.min(GS.player.maxhp, GS.player.hp + GS.player.maxhp * 0.5);
   GS.cam = { x: s.cx - V.W / 2, y: s.cy - V.H / 2 };
-  GS.banner = { title: nm(DATA.biomes[fi]), sub: L("Этаж ", "Floor ") + (fi + 1), t: 3 };
+  GS.banner = { title: nm(biomeAt(fi)), sub: L("Этаж ", "Floor ") + (fi + 1), t: 3 };
   if (fi > 0 && GS.extra.length < DATA.extra.length) GS.cardQueue.push("unlock");
   if (fi === 0) queueStarters(s);
 }
@@ -197,7 +199,7 @@ function clearStarters() {
 // ---------------------------------------------------------------- отрисовка
 function drawFloor(cx, cy, vw, vh) {
   const F = GS.floor, A = WALLS_ART[F.bid] || WALLS_ART.forest;
-  const [stone, dark, lite, moss] = A;
+  const [stone, dark, lite, neon] = A;
   const vis = (x, y, w, h) => x + w > cx - 60 && x < cx + vw + 60 && y + h > cy - 80 && y < cy + vh + 60;
   // стены: каменные блоки вокруг комнат и коридоров
   ctx.fillStyle = rgb(dark);
@@ -215,13 +217,19 @@ function drawFloor(cx, cy, vw, vh) {
     const g = ctx.createLinearGradient(0, m.y + WALL, 0, m.y + WALL + 50);
     g.addColorStop(0, "rgba(0,0,0,0.32)"); g.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = g; ctx.fillRect(m.x + WALL, m.y + WALL, m.w - 2 * WALL, 50);
-    ctx.fillStyle = rgb(lite); ctx.fillRect(m.x + 4, m.y - 16, m.w - 8, 6);
-    // мох / снег шапкой по верху
-    for (let x = m.x + 8; x < m.x + m.w - 8; x += 14) {
-      const rr = 6 + ((x * 7919) % 5);
-      ctx.fillStyle = rgb(shade(moss, 0.75)); ctx.beginPath(); ctx.arc(x, m.y - 14, rr, 0, 6.283); ctx.fill();
-      ctx.fillStyle = rgb(moss); ctx.beginPath(); ctx.arc(x, m.y - 16, rr - 1, 0, 6.283); ctx.fill();
-    }
+    ctx.fillStyle = rgb(lite); ctx.fillRect(m.x + 4, m.y - 16, m.w - 8, 5);
+    // стыки панелей и неоновые полосы по стенам
+    ctx.fillStyle = rgb(dark, 0.7); for (let x = m.x + 70; x < m.x + m.w - 30; x += 70) ctx.fillRect(x, m.y - 10, 2, WALL + 10);
+    const pulse = 0.75 + 0.25 * Math.sin(GS.t * 2 + m.i);
+    ctx.strokeStyle = rgb(neon, 0.22 * pulse); ctx.lineWidth = 9; ctx.strokeRect(m.x + WALL - 3, m.y + WALL - 3, m.w - 2 * WALL + 6, m.h - 2 * WALL + 6);
+    ctx.strokeStyle = rgb(mixc(neon, [255, 255, 255], 0.3), 0.9 * pulse); ctx.lineWidth = 2; ctx.strokeRect(m.x + WALL - 3, m.y + WALL - 3, m.w - 2 * WALL + 6, m.h - 2 * WALL + 6);
+    for (const [qx, qy, sx, sy] of [[m.x + 9, m.y - 4, 1, 1], [m.x + m.w - 9, m.y - 4, -1, 1], [m.x + 9, m.y + m.h - 9, 1, -1], [m.x + m.w - 9, m.y + m.h - 9, -1, -1]]) { ctx.strokeStyle = rgb(neon, pulse); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(qx + 34 * sx, qy); ctx.lineTo(qx, qy); ctx.lineTo(qx, qy + 26 * sy); ctx.stroke(); }
+  }
+  // проходы открытых коридоров поверх неоновой полосы
+  for (const c of F.corrs) if (corrOpen(c) && vis(c.x, c.y, c.w, c.h)) {
+    ctx.drawImage(c.ground, c.x, c.y, c.w, c.h);
+    ctx.strokeStyle = rgb(neon, 0.55); ctx.lineWidth = 2; ctx.beginPath();
+    if (c.horiz) { ctx.moveTo(c.x, c.y); ctx.lineTo(c.x + c.w, c.y); ctx.moveTo(c.x, c.y + c.h); ctx.lineTo(c.x + c.w, c.y + c.h); } else { ctx.moveTo(c.x, c.y); ctx.lineTo(c.x, c.y + c.h); ctx.moveTo(c.x + c.w, c.y); ctx.lineTo(c.x + c.w, c.y + c.h); } ctx.stroke();
   }
   drawCracks();
   for (const m of F.rooms) if (vis(m.x, m.y, m.w, m.h)) drawRoomExtras(m);
@@ -243,9 +251,9 @@ function drawFloor(cx, cy, vw, vh) {
   for (const m of F.rooms) if (m.chest && vis(m.x, m.y, m.w, m.h)) {
     shadowAt(ctx, m.cx, m.cy + 4, 26);
     if (!m.chest.open) glow(ctx, m.cx, m.cy - 14, 50, [255, 200, 110], 0.5 + 0.2 * Math.sin(GS.t * 3));
-    ctx.fillStyle = m.chest.open ? "#5a3a22" : "#8a5a2e"; ctx.beginPath(); ctx.roundRect(m.cx - 24, m.cy - 26, 48, 30, 6); ctx.fill();
-    ctx.strokeStyle = "#1a0e08"; ctx.lineWidth = 2.5; ctx.stroke();
-    ctx.fillStyle = "#e6b450"; ctx.fillRect(m.cx - 24, m.cy - 15, 48, 4); ctx.fillRect(m.cx - 4, m.cy - 20, 8, 10);
+    ctx.fillStyle = m.chest.open ? "#141c34" : "#243660"; ctx.beginPath(); ctx.roundRect(m.cx - 24, m.cy - 26, 48, 30, 5); ctx.fill();
+    ctx.strokeStyle = m.chest.open ? "#3d5078" : "#ffd060"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = m.chest.open ? "#3d5078" : "#ffe6a0"; ctx.fillRect(m.cx - 24, m.cy - 15, 48, 2.5); ctx.fillRect(m.cx - 5, m.cy - 20, 10, 11);
   }
   if (F.portal) {
     const P = F.portal, k = Math.min(1, P.t);
@@ -260,14 +268,14 @@ function drawFloor(cx, cy, vw, vh) {
 function drawMinimap() {
   const F = GS.floor, p = GS.player;
   const k = Math.min(200 / F.w, 120 / F.h), W = F.w * k + 16, H = F.h * k + 16, X = V.W - W - 14, Y = 64;
-  ctx.fillStyle = "rgba(20,14,26,0.75)"; ctx.beginPath(); ctx.roundRect(X, Y, W, H, 10); ctx.fill();
-  ctx.strokeStyle = "rgba(255,220,160,0.4)"; ctx.lineWidth = 1; ctx.stroke();
-  for (const c of F.corrs) if ((c.a.seen || c.b.seen) && (!c.hidden || hasItem("compass"))) { ctx.fillStyle = "rgba(220,200,170,0.6)"; ctx.fillRect(X + 8 + c.x * k, Y + 8 + c.y * k, Math.max(2, c.w * k), Math.max(2, c.h * k)); }
+  ctx.fillStyle = "rgba(6,10,24,0.8)"; ctx.beginPath(); ctx.roundRect(X, Y, W, H, 10); ctx.fill();
+  ctx.strokeStyle = "rgba(125,240,255,0.45)"; ctx.lineWidth = 1; ctx.stroke();
+  for (const c of F.corrs) if ((c.a.seen || c.b.seen) && (!c.hidden || hasItem("compass"))) { ctx.fillStyle = "rgba(110,150,200,0.55)"; ctx.fillRect(X + 8 + c.x * k, Y + 8 + c.y * k, Math.max(2, c.w * k), Math.max(2, c.h * k)); }
   for (const m of F.rooms) {
     if (!m.seen) continue;
-    ctx.fillStyle = m.state === "fight" ? "#ff6a7a" : m.state === "clear" ? "rgba(140,220,150,0.85)" : "rgba(220,210,190,0.7)";
+    ctx.fillStyle = m.state === "fight" ? "#ff6a7a" : m.state === "clear" ? "rgba(70,232,200,0.8)" : "rgba(130,160,210,0.6)";
     ctx.fillRect(X + 8 + m.x * k, Y + 8 + m.y * k, m.w * k, m.h * k);
-    if (m.kind === "boss") txt("☠", X + 8 + m.cx * k, Y + 8 + m.cy * k, 12, "#2a1018", "center", FONT, false);
+    if (m.kind === "boss") bossIcon(ctx, DATA.bossOf[F.bid], X + 8 + m.cx * k, Y + 8 + m.cy * k, 9);
     if (m.kind === "shop") txt("●", X + 8 + m.cx * k, Y + 8 + m.cy * k, 11, "#7a5a10", "center", FONT, false);
     if (m.kind === "secret") txt("?", X + 8 + m.cx * k, Y + 8 + m.cy * k, 11, "#3a1a50", "center", FONT, false);
     if (m.chest && !m.chest.open) txt("★", X + 8 + m.cx * k, Y + 8 + m.cy * k, 11, "#7a4a10", "center", FONT, false);
