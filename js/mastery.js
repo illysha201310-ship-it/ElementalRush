@@ -121,8 +121,8 @@ const BOSS_SET = {
   kraken: ["quake", "pools", "spiral", "roots"], ymir: ["ring", "cross", "rain", "charge", "pools", "spiral", "summon"],
 };
 function bossPattern(e, name, rage, dx, dy, d) {
-  const p = GS.player, col = mixc(e.col, [255, 90, 120], 0.35), a0 = Math.atan2(dy, dx), dm = e.dmg * 0.6, B = (ang, speed, size = 9, life = 5) => shoot(e.x, e.y - e.r * 0.6, ang, { dmg: dm, speed, size, col, friendly: false, life });
-  const hitAt = (x, y, r, delay) => GS.strikes.push({ x, y, r, delay, t: 0, dmg: e.dmg, col: [255, 90, 90], kind: "meteor", enemy: true });
+  const p = GS.player, col = mixc(e.col, [255, 90, 120], 0.35), a0 = Math.atan2(dy, dx), dm = e.dmg * 0.6, B = (ang, speed, size = 9, life = 5) => shoot(e.x, e.y - e.r * 0.6, ang, { dmg: dm, speed, size: size + 1, col, friendly: false, life, bs: "boss" });
+  const hitAt = (x, y, r, delay) => GS.strikes.push({ x, y, r, delay, t: 0, dmg: e.dmg, col: bossFx(e.kind).c, kind: bossFx(e.kind).strike, enemy: true });
   if (name === "ring") { const n = rage ? 20 : 14, off = rnd(0, 1); for (let i = 0; i < n; i++) B((i + off) / n * 6.283, 215); }
   else if (name === "fan") for (let i = -3; i <= 3; i++) B(a0 + i * 0.17, 310, 8, 4);
   else if (name === "rain") for (let i = 0; i < (rage ? 7 : 5); i++) hitAt(p.x + (i ? rnd(-170, 170) : 0), p.y + (i ? rnd(-130, 130) : 0), 76, 0.95 + i * 0.05);

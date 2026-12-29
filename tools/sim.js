@@ -24,12 +24,13 @@ function threat(x,y){const p=GS.player;let c=0;
  for(const e of GS.enemies){const d=Math.hypot(e.x-x,e.y-y)-e.r-p.r;const soft=e.boss?150:85;if(d<soft)c+=(soft-d)/soft*(d<18?6:2)}
  for(const q of GS.projs)if(!q.friendly){for(const t of [.1,.25,.4]){const d=Math.hypot(q.x+q.vx*t-x,q.y+q.vy*t-(y-20));if(d<q.r+p.r+14)c+=2.5}}
  for(const s of GS.strikes)if(s.enemy&&!s.done){const d=Math.hypot(s.x-x,s.y-y);if(d<s.r+p.r+8)c+=3}
+ for(const h of GS.haz||[]){const dx=x-h.x,dy=y-h.y;if(h.type==='rot')for(let i=0;i<h.n;i++){const a=h.a+h.w*.25+i/h.n*6.283,u=dx*Math.cos(a)+dy*Math.sin(a),v=Math.abs(-dx*Math.sin(a)+dy*Math.cos(a));if(u>0&&u<h.len&&v<50)c+=3}else if(h.type==='sweep'){const q=h.ax==='x'?x:y,o=h.ax==='x'?y:x,k=(q-h.pos)*h.dir;if(k>-20&&k<190)c+=Math.max(0,Math.abs(o-h.gap)-h.gs/2+20)/90}else{const k=Math.hypot(dx,dy)-h.r;if(Math.abs(k-40)<40)c+=1.5}}
  for(const z of GS.zones)if(z.enemy){const d=Math.hypot(z.x-x,z.y-y);if(d<z.r+p.r)c+=3}
  const m=GS.cur;if(m){for(const o of m.obst||[])if(o.type==='spikes'&&x>o.x-10&&x<o.x+o.w+10&&y>o.y-10&&y<o.y+o.h+10)c+=5;const ex=Math.min(x-m.x,m.x+m.w-x,y-m.y,m.y+m.h-y);if(ex<130)c+=(130-ex)/130*1.2}
  return c}
 var react=0,mv=[0,0];
 function bot(dt,skill){const p=GS.player;react-=dt;if(react<=0){react=${+(process.env.REACT||.16)};
-  const near=nearestEnemy(p.x,p.y),melee=p.cls==='warrior'||p.cls==='duelist',want=melee?(near&&near.boss?95:70):230;let best=1e9,bm=[0,0];
+  const near=nearestEnemy(p.x,p.y),melee=p.cls==='warrior'||p.cls==='duelist',want=${process.env.KITE?'260':'melee?(near&&near.boss?95:70):230'};let best=1e9,bm=[0,0];
   for(let i=0;i<13;i++){const a=i/12*6.283,m=i===12?[0,0]:[Math.cos(a),Math.sin(a)];const L=p.speed*.3,x=p.x+m[0]*L,y=p.y+m[1]*L;if(!walkable(x,y,p.r))continue;let c=threat(x,y)*(skill)+rnd(0,.5);
    if(near){const d=Math.hypot(near.x-x,near.y-y)-near.r;c+=Math.abs(d-want)/220}
    for(const g of GS.gems){const d=Math.hypot(g.x-x,g.y-y);if(d<200){c-=.0006*(200-d)}}

@@ -31,7 +31,7 @@ function makeFloor(fi, bid) {
   const minR = Math.min(...best.map((c) => c[1]));
   const rooms = best.map(([c, r], i) => {
     const kind = kinds[i];
-    const w = kind === "boss" ? 1260 : kind === "fight" ? rndi(940, 1100) : 760, h = kind === "boss" ? 860 : kind === "fight" ? rndi(620, 720) : 540;
+    const D = ROOM_DIM[bid] || ROOM_DIM.forest, w = kind === "boss" ? 1260 : kind === "fight" ? D[0] + rndi(-50, 50) : 760, h = kind === "boss" ? 860 : kind === "fight" ? D[1] + rndi(-30, 30) : 540;
     const cx = c * CELL_W + CELL_W / 2, cy = (r - minR) * CELL_H + CELL_H / 2;
     return { i, kind, x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), w, h, cx, cy, state: kind === "start" || kind === "treasure" ? "clear" : "idle",
       seen: i === 0, waves: 0, chest: null, ground: makeGround(bid, w, h) };
@@ -116,7 +116,7 @@ function roomTick(dt) {
       const kind = DATA.bossOf[F.bid] || "brute";
       const [x, y] = randomInRoom(inner, p, 380);
       spawnEnemy(kind, x, y, true);
-      GS.banner = { title: GS.boss.name, sub: L("Страж этажа", "Floor guardian"), t: 2.5 };
+      startIntro(GS.boss);
       inner.waves = 0;
     } else {
       inner.waves = 2 + (F.fi >= 3 ? 1 : 0) + (F.fi >= 7 ? 1 : 0);
@@ -169,14 +169,14 @@ function queueWave(m) {
 }
 function setFloor(fi) {
   const bid = biomeAt(fi).id;
-  GS.bid = bid; GS.biome = fi; GS.later = []; GS.floorWave = 0;
+  GS.bid = bid; GS.biome = fi; GS.later = []; GS.floorWave = 0; GS.haz = []; GS.intro = null;
   GS.floor = makeFloor(fi, bid);
   const s = GS.floor.rooms[0];
   GS.player.x = s.cx; GS.player.y = s.cy;
   GS.enemies = []; GS.projs = []; GS.zones = []; GS.strikes = []; GS.spawnFx = []; GS.cur = null; GS.boss = null;
-  GS.player.hp = Math.min(GS.player.maxhp, GS.player.hp + GS.player.maxhp * 0.5);
+  GS.player.hp = Math.min(GS.player.maxhp, GS.player.hp + GS.player.maxhp * 0.4);
   GS.cam = { x: s.cx - V.W / 2, y: s.cy - V.H / 2 };
-  GS.banner = { title: nm(biomeAt(fi)), sub: L("Этаж ", "Floor ") + (fi + 1), t: 3 };
+  GS.banner = { title: nm(biomeAt(fi)), sub: L("Этаж ", "Floor ") + (fi + 1) + " · " + L(...HAZ_NOTE[bid]), t: 3.6 };
   if (fi > 0 && GS.extra.length < DATA.extra.length) GS.cardQueue.push("unlock");
   if (fi === 0) queueStarters(s);
 }

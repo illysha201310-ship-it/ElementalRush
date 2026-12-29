@@ -56,11 +56,11 @@ function newGame(cls, fromMenu = false) {
   const runsBefore = SAVE.get("runs", 0); SAVE.set("runs", runsBefore + 1);
   GS.firstRun = runsBefore === 0; GS.newBest = false;
   const H = HEROES[cls];
-  GS.player = { x: 0, y: 0, r: 16, cls, face: 1, t: 0, atk: 0, hp: H.hp, maxhp: H.hp, baseSpeed: H.speed, inv: 0,
+  GS.player = { dirx: 0, diry: 0, x: 0, y: 0, r: 16, cls, face: 1, t: 0, atk: 0, hp: H.hp, maxhp: H.hp, baseSpeed: H.speed, inv: 0,
     dashCd: 0, charges: 2, dashT: 0, dvx: 0, dvy: 0, lvl: 1, xp: 0, counts: {}, perks: {}, basic: { cd: 0, count: 0, dmg: 0, rate: 0 },
     curseUntil: 0, invis: 0, hurtFlash: 0, items: [], coins: 0 };
   // мета-прогресс: снимок постоянных улучшений на этот забег
-  GS.elm = Object.assign({}, ELM.all()); GS.later = []; GS.ghosts = []; GS.endless = false;
+  GS.elm = Object.assign({}, ELM.all()); GS.later = []; GS.ghosts = []; GS.endless = false; GS.haz = []; GS.intro = null; GS.flash = 0; GS.diff = MODES[modeId()];
   GS.meta = META.bonus(); GS.meta.hp += ELM.harmony(); GS.player.rerolls = GS.meta.rerolls;
   GS.bossKills = 0; GS.runSparks = 0; GS.sparksBase = 0; GS.sparksDoubled = false;
   GS.branches = []; GS.abilities = []; GS.extra = [];
@@ -226,7 +226,7 @@ function killEnemy(e, o) {
   if (rm && rm.props && e.boss) for (let i = 0; i < 10; i++) rm.props.push({ type: "coin", x: e.x + rnd(-60, 60), y: e.y + rnd(-60, 60), r: 10, hp: 0 });
   if (hasItem("bomb") && !e.boss) { ring(e.x, e.y, 70, [255, 150, 70], 0.3); for (const o of GS.enemies) if (o !== e && !o.dead && (o.x - e.x) ** 2 + (o.y - e.y) ** 2 < 70 * 70) setTimeout(() => !o.dead && hitEnemy(o, 12 * GS.player.dmgMult), 0); }
   if (e.boss) {
-    GS.boss = null; GS.shake = 14; AUDIO.play("boom"); GS.bossKills = (GS.bossKills || 0) + 1;
+    bossDeath(e); GS.boss = null; GS.shake = 14; AUDIO.play("boom"); GS.bossKills = (GS.bossKills || 0) + 1;
     if (GS.extra.length < DATA.extra.length) GS.cardQueue.push("unlock");
     GS.bossDown = true;
   } else AUDIO.play("hit");
@@ -236,7 +236,7 @@ function hurtPlayer(dmg) {
   if (p.inv > 0 || p.dashT > 0 || GS.mode !== "play") return;
   if (hasItem("arkshield") && !p.shieldUsed) { p.shieldUsed = true; p.inv = 0.6; ring(p.x, p.y - 20, 50, [150, 210, 255], 0.4); text(p.x, p.y - 60, L("щит!", "shield!"), [170, 220, 255], true); return; }
   if (GS.abilities.some((a) => hasTalent(a, "H")) && Math.random() < 0.1) { p.inv = 0.3; text(p.x, p.y - 60, L("мимо", "miss"), [200, 210, 230]); return; }
-  dmg *= 1 - p.armor;
+  dmg *= (1 - p.armor) * curMode().dmg;
   if (p.shield > 0) { const s = Math.min(p.shield, dmg); p.shield -= s; dmg -= s; text(p.x, p.y - 74, "-" + Math.round(s), [150, 210, 255]); if (dmg < 0.5) { p.inv = 0.4; ring(p.x, p.y - 20, 44, [150, 210, 255], 0.3); return; } }
   p.hp -= dmg; p.inv = 0.55; p.hurtFlash = 0.25; GS.shake = Math.max(GS.shake, 5);
   text(p.x, p.y - 60, "-" + Math.round(dmg), [255, 90, 90], true);
@@ -258,7 +258,7 @@ function shoot(x, y, ang, o) {
   const sp = o.speed || 600;
   GS.projs.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r: o.size || 7, dmg: o.dmg || 10, life: o.life || 1.4,
     pierce: o.pierce || 1, hit: new Set(), col: o.col || [255, 200, 120], shape: o.shape || "orb", friendly: o.friendly !== false,
-    explode: o.explode || 0, burn: o.burn, slow: o.slow, stun: o.stun, homing: o.homing || 0, split: o.split || 0, returning: o.returning,
+    bs: o.bs, explode: o.explode || 0, burn: o.burn, slow: o.slow, stun: o.stun, homing: o.homing || 0, split: o.split || 0, returning: o.returning,
     knock: o.knock || 0, basic: o.basic, t: 0, curse: o.curse, src: o.src, zone: o.zone });
 }
 
@@ -489,13 +489,13 @@ function avatarTick(a, dt) {
 // ---------------------------------------------------------------- враги
 const RANGED = new Set(["shaman", "spitter", "cultist", "summoner", "frostling", "lich"]);
 // Сила врагов растёт с этажом и чуть-чуть с волной внутри этажа.
-const DIFF = { hp: (f, w) => Math.pow(1 + f * 0.5, 1.6) * (1 + w * 0.03), dmg: (f) => 1.2 + f * 0.5, bossDmg: (f) => 1.1 + f * 0.32, speed: (f) => 1 + Math.min(0.35, f * 0.03), bossHp: 4.6 };
+const DIFF = { hp: (f, w) => Math.pow(1 + f * 0.5, 1.6) * (1 + w * 0.03), dmg: (f) => 1.45 + f * 0.5, bossDmg: (f) => 1.2 + f * 0.32, speed: (f) => 1 + Math.min(0.35, f * 0.03), bossHp: 4.6 };
 function spawnEnemy(kind, x, y, boss = false, champ = false) {
   const D = DATA.enemies[kind] || DATA.enemies.ghoul, f = GS.floor ? GS.floor.fi : 0, k = DIFF.hp(f, GS.floorWave || 0);
   const e = { kind, x, y, r: boss ? Math.max(46, D.r * 1.5) : D.r * 1.15 * (champ ? 1.35 : 1), hp: (boss ? 520 * DIFF.bossHp * k * (D.hp / 2000) ** 0.3 : D.hp * k * (champ ? 4 : 1)), dmg: (boss ? 26 * DIFF.bossDmg(f) : D.dmg * DIFF.dmg(f)) * (champ ? 1.25 : 1),
-    speed: D.speed * (boss ? 0.95 : 1.12) * DIFF.speed(f), boss, champ, flash: 0, stun: 0, slow: 1, slowT: 0, burnT: 0, burnDps: 0, kx: 0, ky: 0, t: rnd(0, 6), atk: rnd(1, 3), sp: rnd(2, 5),
+    speed: (boss ? D.speed * 1.1 + 14 : D.speed * 0.85 + 62) * DIFF.speed(f), boss, champ, flash: 0, stun: 0, slow: 1, slowT: 0, burnT: 0, burnDps: 0, kx: 0, ky: 0, t: rnd(0, 6), atk: rnd(1, 3), sp: rnd(2, 5),
     col: mobColor(kind), curseUntil: 0, ranged: RANGED.has(kind), pattern: -1 };
-  e.maxhp = e.hp;
+  e.hp *= curMode().hp; e.maxhp = e.hp;
   unstick(e);
   GS.enemies.push(e);
   if (boss) { GS.boss = e; e.name = nm(D); }
@@ -537,11 +537,7 @@ function enemyTick(e, dt) {
     e.atk -= dt;
     if (e.atk <= 0 && d < 560 && p.invis <= 0) { e.atk = rnd(2, 3); const n = e.kind === "spitter" || e.champ ? 3 : 1; for (let i = 0; i < n; i++) shoot(e.x, e.y - e.r, Math.atan2(dy, dx) + (i - (n - 1) / 2) * 0.22, { dmg: e.dmg, speed: 250 * DIFF.speed(GS.floor ? GS.floor.fi : 0), size: 7, col: [255, 120, 170], friendly: false, life: 3 }); }
   } else {
-    if (e.kind === "charger" || e.kind === "hunter") {
-      e.atk -= dt;
-      if (e.atk <= 0 && d < 340) { e.atk = 3; e.kx = dx / d * 620; e.ky = dy / d * 620; }
-    }
-    moveIn(e, e.x + dx / d * sp * dt, e.y + dy / d * sp * dt, e.r * 0.6);
+    if (!lunge(e, dt, dx, dy, d)) moveIn(e, e.x + dx / d * sp * dt, e.y + dy / d * sp * dt, e.r * 0.6);
   }
   if (d < e.r + p.r) {
     if (e.kind === "bomber") { ring(e.x, e.y, 90, [255, 140, 60], 0.4); hurtPlayer(e.dmg * 1.1); killEnemy(e); return; }
@@ -551,10 +547,10 @@ function enemyTick(e, dt) {
 function bossTick(e, dt, dx, dy, d) {
   if (bossCharge(e, dt)) return;
   const sp = e.speed * e.slow, rage = e.hp < e.maxhp * 0.5;
-  if (rage && !e.raged) { e.raged = true; GS.shake = 10; ring(e.x, e.y - 20, 260, [255, 60, 80], 0.6); GS.banner = { title: L("Ярость!", "Enraged!"), sub: e.name, t: 1.4 }; }
+  if (rage && !e.raged) { e.raged = true; GS.shake = 14; GS.flash = 0.45; GS.hitstop = 0.18; e.atk = 0.9; burst(e.x, e.y - 30, [255, 70, 90], 60, 460); shockwave(e.x, e.y, [255, 70, 90], e.dmg * 0.6, 280); ring(e.x, e.y - 20, 260, [255, 60, 80], 0.6); GS.banner = { title: L("Ярость!", "Enraged!"), sub: e.name, t: 1.4 }; }
   if (d > e.r * 0.8) moveIn(e, e.x + dx / d * sp * 0.75 * dt, e.y + dy / d * sp * 0.75 * dt, e.r * 0.6);
   e.atk -= dt;
-  if (e.atk <= 0) { const S = BOSS_SET[e.kind] || BOSS_SET.treant; e.pattern = (e.pattern + 1) % S.length; e.atk = rage ? 2.3 : 3.0; bossPattern(e, S[e.pattern], rage, dx, dy, d); }
+  if (e.atk <= 0) { const S = BOSS_SET[e.kind] || BOSS_SET.treant; e.casts = (e.casts || 0) + 1; e.atk = rage ? 1.9 : 2.6; if (e.casts % 3 === 0) { bossUlt(e, rage); e.atk += 0.9; } else { e.pattern = (e.pattern + 1) % S.length; bossPattern(e, S[e.pattern], rage, dx, dy, d); } }
   if (d < e.r * 0.85 + GS.player.r) hurtPlayer(e.dmg * 0.8);
 }
 
@@ -707,7 +703,8 @@ function update(dt) {
   GS.t += dt;
   if (GS.hitstop > 0 && GS.mode === "play") { GS.hitstop -= dt; return; }
   if (GS.mode !== "play") { if (GS.mode === "story") GS.storyT += dt; if (GS.mode === "cards") GS.cardT += dt; if (GS.mode === "dead") GS.deadT += dt; return; }
-  GS.time += dt;
+  if (introTick(dt)) return;
+  GS.time += dt; GS.flash = Math.max(0, (GS.flash || 0) - dt * 1.4);
   const p = GS.player;
   p.t += dt; p.inv -= dt; p.invis -= dt; p.atk = Math.max(0, p.atk - dt * 4); p.hurtFlash -= dt;
   p.hp = Math.min(p.maxhp, p.hp + p.regen * dt);
@@ -717,7 +714,9 @@ function update(dt) {
   if (IN.dash) { IN.dash = false; doDash(); }
   if (p.dashT > 0) dashTick(dt);
   else {
-    const [mx, my] = moveVector();
+    let [mx, my] = moveVector();
+    if (GS.bid === "ice") { const k = Math.min(1, dt * 4.2); p.slx = (p.slx || 0) + (mx - (p.slx || 0)) * k; p.sly = (p.sly || 0) + (my - (p.sly || 0)) * k; mx = Math.abs(p.slx) < 0.03 ? 0 : p.slx; my = Math.abs(p.sly) < 0.03 ? 0 : p.sly; }   // лёд: разгон и занос
+    p.dirx = mx; p.diry = my;
     moveIn(p, p.x + mx * p.speed * dt, p.y + my * p.speed * dt, p.r);
     if (mx) p.face = mx > 0 ? 1 : -1;
     p.moving = !!(mx || my);
@@ -736,7 +735,7 @@ function update(dt) {
   GS.enemies = GS.enemies.filter((e) => !e.dead);
   laterTick(dt);
   if (GS.ghosts) GS.ghosts = GS.ghosts.filter((q) => (q.t -= dt) > 0);
-  projTick(dt); zoneTick(dt); strikeTick(dt); summonTick(dt);
+  projTick(dt); zoneTick(dt); strikeTick(dt); summonTick(dt); hazTick(dt);
   for (const g of GS.gems) {
     g.t += dt;
     const d = Math.hypot(p.x - g.x, p.y - g.y);

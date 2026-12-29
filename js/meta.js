@@ -32,7 +32,7 @@ function buyUpgrade(id) {
 // Искры за забег: этаж, убийства, стражи, победа.
 function runSparksTotal() {
   const f = (GS.floor ? GS.floor.fi : 0) + 1;
-  return 4 * f + Math.floor((GS.kills || 0) / 8) + 12 * (GS.bossKills || 0) + (GS.mode === "win" ? 30 : 0);
+  return Math.floor((4 * f + Math.floor((GS.kills || 0) / 8) + 12 * (GS.bossKills || 0) + (GS.mode === "win" ? 30 : 0)) * curMode().sparks);
 }
 // Начисляет только прирост с прошлого раза (после воскрешения и повторной смерти — доплата).
 function awardSparks() {

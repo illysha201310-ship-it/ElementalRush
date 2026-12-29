@@ -54,16 +54,14 @@ function drawWorld(dt) {
   const bg = ctx.createRadialGradient(V.W / 2, V.H / 2, 100, V.W / 2, V.H / 2, V.W * 0.8);
   bg.addColorStop(0, rgb(shade(vc, 1.5))); bg.addColorStop(1, rgb(vc));
   ctx.fillStyle = bg; ctx.fillRect(0, 0, V.W, V.H);
+  drawVoid(cx, cy);
   ctx.save(); ctx.scale(Z, Z);
   ctx.translate(-cx, -cy);
   drawFloor(cx, cy, vw, vh);
+  drawFloorHolo(cx, cy, vw, vh);
   for (const z of GS.zones) drawZone(z);
-  for (const s of GS.strikes) if (!s.done) {
-    const k = s.t / s.delay;
-    ctx.strokeStyle = rgb(s.col, 0.8); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.283); ctx.stroke();
-    ctx.fillStyle = rgb(s.col, 0.18 + 0.25 * k); ctx.beginPath(); ctx.arc(s.x, s.y, s.r * k, 0, 6.283); ctx.fill();
-    ctx.lineWidth = 3; ctx.beginPath(); for (let i = 0; i < 4; i++) { const a = i * 1.5708 + k * 1.57; ctx.moveTo(s.x + Math.cos(a) * s.r * 1.08, s.y + Math.sin(a) * s.r * 1.08); ctx.lineTo(s.x + Math.cos(a) * s.r * 0.78, s.y + Math.sin(a) * s.r * 0.78); } ctx.stroke();
-  }
+  for (const s of GS.strikes) if (!s.done) drawStrike(s);
+  drawHaz();
   for (const g of GS.gems) {
     const b = Math.sin(g.t * 5) * 2;
     if (g.heart) { glow(ctx, g.x, g.y - 6 + b, 20, [255, 100, 130], 0.7); txt("♥", g.x, g.y - 6 + b, 18, "#ff6a8a", "center"); continue; }
@@ -81,6 +79,7 @@ function drawWorld(dt) {
     else drawEnemy(o, cx, cy);
   }
   for (const a of GS.abilities) if (a.b === "orbit") drawOrbit(a); else if (a.b === "avatar") drawAvatar(a);
+  for (const s of GS.strikes) if (s.done) drawStrike(s);
   drawGhosts();
   drawGadgets();
   for (const q of GS.projs) drawProj(q);
@@ -103,6 +102,7 @@ function drawWorld(dt) {
   ctx.restore();
   drawAtmosphere(ctx, cx, cy, GS.t, GS.bid);
   drawMotes(ctx, cx, cy, GS.t, dt, GS.bid);
+  drawOverlay();
   if (p.hurtFlash > 0) { ctx.fillStyle = `rgba(200,30,40,${p.hurtFlash})`; ctx.fillRect(0, 0, V.W, V.H); }
 }
 function drawPlayer() {
@@ -126,6 +126,8 @@ function drawEnemy(e, cx, cy) {
     const rage = e.hp < e.maxhp * 0.5, col = rage ? [255, 60, 80] : e.col, R = e.r * 1.35; glow(ctx, e.x, e.y - e.r * 0.8, e.r * 2.4, col, 0.3 + 0.1 * Math.sin(GS.t * 4));
     for (let i = 0; i < 2; i++) { ctx.strokeStyle = rgb(col, 0.75 - i * 0.3); ctx.lineWidth = 4 - i * 2; for (let j = 0; j < 3; j++) { const a = GS.t * (i ? -0.8 : 0.6) * (rage ? 2 : 1) + j * 2.094; ctx.beginPath(); ctx.ellipse(e.x, e.y + 2, R * (1 + i * 0.16), R * 0.38 * (1 + i * 0.16), 0, a, a + 1.4); ctx.stroke(); } }
   }
+  if (e.wind > 0) { const k = 1 - e.wind / 0.48; ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.wa); ctx.fillStyle = `rgba(255,70,100,${0.16 + 0.3 * k})`; ctx.beginPath(); ctx.moveTo(e.r * 0.4, -e.r * 0.6); ctx.lineTo(60 + 110 * k, -4); ctx.lineTo(78 + 110 * k, 0); ctx.lineTo(60 + 110 * k, 4); ctx.lineTo(e.r * 0.4, e.r * 0.6); ctx.fill(); ctx.restore(); glow(ctx, e.x, e.y - e.r, e.r * 2, [255, 70, 100], 0.6 * k); }
+  if (e.boss) { drawBossAura(e, false); if (Math.abs(e.kx) + Math.abs(e.ky) > 420 && GS.t - (e.gt || 0) > 0.05) { e.gt = GS.t; (GS.ghosts = GS.ghosts || []).push({ x: e.x, y: e.y, kind: e.kind, r: Math.round(e.r * 1.3), t: 0.3, max: 0.3 }); } }
   const fr = Math.floor(e.t * 10) % MOB_FRAMES, spr = enemySprite(e.kind, Math.round(e.r * 1.3), fr, !e.boss && e.flash > 0.05, e.boss && e.hp < e.maxhp * 0.5), n = spr.size;
   // пластика: шаг пружинит, перед атакой враг приседает и заряжается, от удара сжимается
   const wind = (e.ranged || e.boss) && e.atk < 0.45 && e.stun <= 0 ? 1 - Math.max(0, e.atk) / 0.45 : 0, sq = 1 + Math.sin(e.t * 10) * 0.02 - wind * 0.09 - (e.flash > 0 ? 0.06 : 0);
@@ -133,6 +135,7 @@ function drawEnemy(e, cx, cy) {
   ctx.save(); ctx.translate(e.x, e.y); ctx.scale((GS.player.x < e.x ? -1 : 1) * (2 - sq), sq); ctx.drawImage(spr, -n / 2, -n * 0.66, n, n);
   if (e.boss && e.flash > 0) { ctx.globalAlpha = Math.min(0.22, e.flash * 2.5); ctx.drawImage(enemySprite(e.kind, Math.round(e.r * 1.3), fr, true), -n / 2, -n * 0.66, n, n); ctx.globalAlpha = 1; }
   ctx.restore();
+  if (e.boss) drawBossAura(e, true);
   if (e.curseUntil > GS.time) glow(ctx, e.x, e.y - e.r, e.r * 1.5, [150, 80, 220], 0.4);
   if (e.stun > 0) for (let i = 0; i < 3; i++) { const a = GS.t * 5 + i * 2.1; ctx.fillStyle = "#ffe68a"; ctx.beginPath(); ctx.arc(e.x + Math.cos(a) * e.r * 0.7, e.y - e.r * 2.1 + Math.sin(a) * 4, 2.5, 0, 6.283); ctx.fill(); }
   if (!e.boss && e.hp < e.maxhp) {
@@ -169,6 +172,8 @@ function drawProj(q) {
   if (q.shape === "arrow") { ctx.strokeStyle = rgb(q.col, 0.5); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(8, 0); ctx.stroke(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(4, -5); ctx.lineTo(7, 0); ctx.lineTo(4, 5); ctx.fill(); }
   else if (q.shape === "blade" || q.shape === "wave") { ctx.fillStyle = rgb(q.col, 0.55); ctx.beginPath(); ctx.moveTo(-r * 0.7, -r * 1.5); ctx.quadraticCurveTo(r * 1.5, 0, -r * 0.7, r * 1.5); ctx.quadraticCurveTo(r * 0.3, 0, -r * 0.7, -r * 1.5); ctx.fill(); ctx.strokeStyle = hot; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-r * 0.7, -r * 1.5); ctx.quadraticCurveTo(r * 1.5, 0, -r * 0.7, r * 1.5); ctx.stroke(); }
   else if (q.shape === "shard") { ctx.fillStyle = rgb(q.col); ctx.beginPath(); ctx.moveTo(r * 2, 0); ctx.lineTo(0, -r * 0.7); ctx.lineTo(-r * 1.6, 0); ctx.lineTo(0, r * 0.7); ctx.fill(); ctx.fillStyle = hot; ctx.beginPath(); ctx.moveTo(r * 2, 0); ctx.lineTo(0, -r * 0.7); ctx.lineTo(-r * 1.6, 0); ctx.fill(); }
+  else if (q.bs === "shard") { ctx.fillStyle = rgb(q.col, 0.3); ctx.beginPath(); ctx.moveTo(-r * 6, 0); ctx.lineTo(0, -r * 0.8); ctx.lineTo(0, r * 0.8); ctx.fill(); ctx.fillStyle = rgb(q.col); ctx.beginPath(); ctx.moveTo(r * 2.2, 0); ctx.lineTo(0, -r); ctx.lineTo(-r * 1.4, 0); ctx.lineTo(0, r); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(r * 2.2, 0); ctx.lineTo(0, -r); ctx.lineTo(-r * 0.4, 0); ctx.fill(); }
+  else if (q.bs === "boss") { ctx.fillStyle = rgb(q.col, 0.35); ctx.beginPath(); ctx.moveTo(-r * 4.4, 0); ctx.lineTo(0, -r * 0.9); ctx.lineTo(0, r * 0.9); ctx.fill(); ctx.strokeStyle = rgb(q.col); ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, r * 1.15, GS.t * 9, GS.t * 9 + 4.4); ctx.stroke(); ctx.fillStyle = "#ff4a6a"; ctx.beginPath(); ctx.arc(0, 0, r * 0.8, 0, 6.283); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(0, 0, r * 0.42, 0, 6.283); ctx.fill(); }
   else if (!q.friendly) { ctx.rotate(GS.t * 6); ctx.fillStyle = rgb(shade(q.col, 0.6)); ctx.fillRect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7); ctx.strokeStyle = hot; ctx.lineWidth = 2; ctx.strokeRect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(0, 0, r * 0.4, 0, 6.283); ctx.fill(); }   // вражеские — вращающиеся квадраты, их не спутать со своими
   else { ctx.fillStyle = rgb(q.col, 0.45); ctx.beginPath(); ctx.moveTo(-r * 4, 0); ctx.lineTo(0, -r * 0.85); ctx.lineTo(0, r * 0.85); ctx.fill(); ctx.fillStyle = rgb(q.col); ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.283); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(r * 0.15, 0, r * 0.55, 0, 6.283); ctx.fill(); }
   ctx.restore();
@@ -255,6 +260,7 @@ function drawHUD() {
     txt(e.name, V.W / 2, 75, 14, "#ffd9e0", "center");
     ctx.fillStyle = "rgba(0,0,0,0.5)"; ctx.fillRect(V.W / 2 - 240, 84, 480, 8);
     ctx.fillStyle = "#ff5a7a"; ctx.fillRect(V.W / 2 - 240, 84, 480 * Math.max(0, e.hp / e.maxhp), 8);
+    ctx.fillStyle = "rgba(4,8,20,0.8)"; for (let i = 1; i < 10; i++) ctx.fillRect(V.W / 2 - 240 + i * 48, 84, 2, 8); ctx.fillStyle = "#ffd060"; ctx.fillRect(V.W / 2 - 1, 82, 3, 12);
   }
   // навыки
   const n = GS.abilities.length, sw = 58, x0 = phone ? 24 : V.W / 2 - (n * (sw + 8)) / 2 - 40;
@@ -400,10 +406,11 @@ function drawTitle() {
   button(cx - 260, 525, 150, 50, CFG.lang === "ru" ? "English" : "Русский", () => { CFG.lang = CFG.lang === "ru" ? "en" : "ru"; SAVE.set("langPicked", true); saveCfg(); }, { size: 18 });
   button(cx - 100, 525, 200, 50, L("✦ Прокачка", "✦ Upgrades") + (META.sparks() ? " · " + META.sparks() : ""), () => openElements(), { size: 18, col: [112, 44, 150] });
   button(cx + 110, 525, 150, 50, L("Звук: ", "Sound: ") + (CFG.sound > 0 ? L("вкл", "on") : L("выкл", "off")), () => { AUDIO.setVol(CFG.sound > 0 ? 0 : 0.7); MUSIC.setVol(CFG.sound > 0 ? 0.5 : 0); }, { size: 18 });
+  const md = MODES[modeId()]; button(cx - 260, 584, 520, 46, L("Сложность: ", "Difficulty: ") + L(md.ru, md.en), () => SAVE.set("diff", (modeId() + 1) % 3), { size: 19, col: md.col });
   const best = SAVE.get("bestFloor", 0);
-  if (best) txt(L("Лучший результат: этаж ", "Best: floor ") + best, cx, 605, 16, "#d6f4ff", "center");
-  if (IS_IOS && !STANDALONE) txt(L("Во весь экран: Safari → «Поделиться» → «На экран Домой»", "Fullscreen: Safari → Share → Add to Home Screen"), cx, 640, 15, "#d6f4ff", "center");
-  txt("v0.9", V.W - 14, V.H - 16, 12, "#8496b4", "right");
+  if (best) txt(L("Лучший результат: этаж ", "Best: floor ") + best, cx, 652, 16, "#d6f4ff", "center");
+  if (IS_IOS && !STANDALONE) txt(L("Во весь экран: Safari → «Поделиться» → «На экран Домой»", "Fullscreen: Safari → Share → Add to Home Screen"), cx, 678, 15, "#d6f4ff", "center");
+  txt("v1.0", V.W - 14, V.H - 16, 12, "#8496b4", "right");
 }
 function drawHeroes() {
   drawMenuBg();
@@ -519,7 +526,7 @@ function frame(now) {
   else {
     if (!Ads.busy) update(dt);
     if (GS.mode === "story") drawStory();
-    else { drawWorld(dt); drawHUD(); }
+    else { drawWorld(dt); if (!GS.intro) drawHUD(); drawIntro(); }
     if (GS.mode === "cards") drawCards();
     if (GS.mode === "pause") drawPause();
     if (GS.mode === "dead") drawEnd(false);

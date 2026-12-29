@@ -65,7 +65,7 @@ const LAYOUTS = [
 function decorateRoom(m, fi) {
   m.obst = []; m.props = [];
   if (m.kind === "fight") {
-    for (const o of pick(LAYOUTS)) {
+    for (const o of layoutFor(GS.bid)) {
       const [type, fx, fy, a, b] = o;
       const x = m.x + m.w * fx, y = m.y + m.h * fy;
       if (type === "pit") m.obst.push({ type, x, y, r: Math.min(m.w, m.h) * a });
