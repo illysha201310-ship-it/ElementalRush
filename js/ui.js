@@ -254,7 +254,7 @@ function drawHUD() {
   panel(V.W / 2 - 130, 10, 260, 48);
   const cleared = GS.floor.rooms.filter((m) => m.state === "clear" && (m.kind === "fight" || m.kind === "boss")).length;
   txt(L("Этаж ", "Floor ") + (GS.floor.fi + 1) + "  ·  " + cleared + "/" + GS.floor.rooms.filter((m) => m.kind === "fight" || m.kind === "boss").length, V.W / 2, 28, 22, "#d6f4ff", "center", TITLE);
-  txt(nm(biomeAt(GS.biome)), V.W / 2, 48, 12, "#9db2cf", "center");
+  { const h = Math.floor(GS.heat || 0); txt(nm(biomeAt(GS.biome)) + (h ? L(" · угроза ", " · threat ") + h : ""), V.W / 2, 48, 13, h >= 8 ? "#ff6a7e" : h >= 4 ? "#ffb060" : "#9db2cf", "center"); }
   if (GS.boss) {
     const e = GS.boss; panel(V.W / 2 - 260, 64, 520, 34); bossIcon(ctx, e.kind, V.W / 2 - 272, 81, 24);
     txt(e.name, V.W / 2, 75, 14, "#ffd9e0", "center");
@@ -390,7 +390,7 @@ function drawMenuBg() {                                  // космос, пла
   drawMotes(ctx, t * 20, 0, t, 1 / 60, "shroom");
 }
 function drawTitle() {
-  drawMenuBg();
+  drawMenuBg(); checkVersion(); applyVersion();
   const t = GS.t, cx = V.W / 2;
   ["F", "W", "E", "A", "L", "S"].forEach((e, i) => { const a = t * 0.4 + i * 1.0472; elemIcon(ctx, e, cx + Math.cos(a) * 170, 112 + Math.sin(a) * 78, 15); });
   drawEmblem(ctx, cx, 112, 64, t);
@@ -410,7 +410,7 @@ function drawTitle() {
   const best = SAVE.get("bestFloor", 0);
   if (best) txt(L("Лучший результат: этаж ", "Best: floor ") + best, cx, 652, 16, "#d6f4ff", "center");
   if (IS_IOS && !STANDALONE) txt(L("Во весь экран: Safari → «Поделиться» → «На экран Домой»", "Fullscreen: Safari → Share → Add to Home Screen"), cx, 678, 15, "#d6f4ff", "center");
-  txt("v1.0", V.W - 14, V.H - 16, 12, "#8496b4", "right");
+  txt("v1.1", V.W - 14, V.H - 16, 12, "#8496b4", "right");
 }
 function drawHeroes() {
   drawMenuBg();
@@ -516,7 +516,7 @@ function onKey(code) {
 // ================================================================ главный цикл
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const dt = clamp((now - last) / 1000, 0, 0.05); last = now;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.fillStyle = "#04050f"; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.setTransform(SCALE * DPR, 0, 0, SCALE * DPR, OFFX * DPR, OFFY * DPR);

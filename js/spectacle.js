@@ -8,6 +8,26 @@ const MODES = [
 const modeId = () => clamp(SAVE.get("diff", 1) | 0, 0, 2);
 const curMode = () => GS.diff || MODES[1];
 
+// ================================================================ угроза: сложность сама догоняет игрока
+// Прошёл комнату почти без урона — враги сильнее; тяжело или погиб — слабее. Помнится между забегами.
+const HEAT_MAX = [3, 12, 15];
+const HEAT = {
+  start() { const b = SAVE.get("bestFloor", 0), h = SAVE.get("heat", b >= 7 ? 4 : b >= 4 ? 2 : 0); GS.heat = clamp(Math.max(h, modeId() === 2 ? 3 : 0), 0, HEAT_MAX[modeId()]); GS.heatPeak = GS.heat; GS.roomDmg = 0; },
+  set(v) { GS.heat = clamp(v, 0, HEAT_MAX[MODES.indexOf(curMode())] ?? 12); GS.heatPeak = Math.max(GS.heatPeak || 0, GS.heat); SAVE.set("heat", GS.heat); },
+  room(boss) { const l = (GS.roomDmg || 0) / GS.player.maxhp, d = l < 0.15 ? 0.5 : l < 0.4 ? 0.3 : l > 0.8 ? -0.5 : 0, was = Math.floor(GS.heat); GS.roomDmg = 0; HEAT.set(GS.heat + d * (boss ? 1.3 : 1)); return Math.floor(GS.heat) > was; },
+  dead() { HEAT.set(GS.heat - 1.5); },
+  dmg: () => 1 + (GS.heat || 0) * 0.09, hp: () => 1 + (GS.heat || 0) * 0.06, speed: () => 1 + (GS.heat || 0) * 0.022, pace: () => 1 + (GS.heat || 0) * 0.07, more: () => Math.round((GS.heat || 0) * 0.6),
+};
+// свёрнутая игра на телефоне сама подхватывает новую версию, но только из меню, не посреди боя
+let _verAt = 0;
+function checkVersion() {
+  if (Ads.platform !== "none" || !location.protocol.startsWith("http") || Date.now() - _verAt < 60000) return; _verAt = Date.now();
+  const mine = (document.querySelector('script[src*="spectacle.js"]') || {}).src || "";
+  fetch("index.html?t=" + Date.now(), { cache: "no-store" }).then((r) => (r.ok ? r.text() : "")).then((s) => { const m = s.match(/spectacle\.js\?v=([\w.]+)/); if (m && !mine.endsWith("?v=" + m[1])) GS.stale = m[1]; }).catch(() => {});
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkVersion(); });
+function applyVersion() { if (!GS.stale || GS.mode !== "menu") return; let done = null; try { done = sessionStorage.getItem("upd"); sessionStorage.setItem("upd", GS.stale); } catch (e) { return; } const v = GS.stale; GS.stale = null; if (done !== v) location.replace(location.pathname + "?u=" + v); }
+
 // ================================================================ планировки: у каждого этажа своя форма комнат
 const ROOM_DIM = { forest: [1000, 660], caves: [1240, 540], shroom: [860, 720], ruins: [1080, 760], ash: [1020, 660], ice: [1240, 640], storm: [1040, 740], mirror: [920, 780], reactor: [1260, 600], heart: [1200, 800] };
 const ringOf = (type, n, rx, ry, extra = []) => Array.from({ length: n }, (_, i) => [type, 0.5 + Math.cos(i / n * 6.283 + 0.4) * rx, 0.5 + Math.sin(i / n * 6.283 + 0.4) * ry, ...extra]);
@@ -53,7 +73,7 @@ function hazTick(dt) {
   const p = GS.player, m = GS.cur;
   if (m && m.kind === "fight" && m.state === "fight" && HAZ[GS.bid]) {
     m.hz = (m.hz ?? 3.5) - dt;
-    if (m.hz <= 0) { const f = GS.floor.fi; m.hz = Math.max(3.4, 6.2 - f * 0.25) + rnd(0, 1.2); HAZ[GS.bid](m, p); if (f >= 10) HAZ.heart(m, p); }
+    if (m.hz <= 0) { const f = GS.floor.fi; m.hz = (Math.max(3.4, 6.2 - f * 0.25) + rnd(0, 1.2)) / HEAT.pace(); HAZ[GS.bid](m, p); if (f >= 10) HAZ.heart(m, p); }
   }
   for (const h of GS.haz) {
     h.t += dt; if (h.t < h.warm) continue;
@@ -69,7 +89,7 @@ function hazTick(dt) {
 }
 // прыжок рядового врага: замах с предупреждением, потом бросок — просто убежать по прямой больше нельзя
 function lunge(e, dt, dx, dy, d) {
-  if (e.wind > 0) { e.wind -= dt; if (e.wind <= 0) { const v = 640 + Math.min(260, (GS.floor ? GS.floor.fi : 0) * 28); e.kx = Math.cos(e.wa) * v; e.ky = Math.sin(e.wa) * v; e.lt = rnd(2.2, 3.6); } return true; }
+  if (e.wind > 0) { e.wind -= dt; if (e.wind <= 0) { const v = 640 + Math.min(260, (GS.floor ? GS.floor.fi : 0) * 28); e.kx = Math.cos(e.wa) * v; e.ky = Math.sin(e.wa) * v; e.lt = rnd(2.2, 3.6) / HEAT.pace(); } return true; }
   e.lt = (e.lt ?? rnd(0.8, 2.6)) - dt;
   if (e.lt <= 0 && d < 270 && d > e.r + 24 && !e.starter) { const p = GS.player, lead = 0.18; e.wind = 0.48; e.wa = Math.atan2(dy + p.diry * p.speed * lead, dx + p.dirx * p.speed * lead); return true; }
   return false;
@@ -87,7 +107,7 @@ const bossFx = (k) => BOSS_FX[k] || BOSS_FX.treant;
 // коронные приёмы — у каждого босса свой, сверх общих
 const BOSS_ULT = {
   treant(e, m, r) { for (let k = 0; k < (r ? 3 : 2); k++) later(k * 0.55, () => { if (e.dead) return; const p = GS.player, a = rnd(0, 3.14); for (let i = -5; i <= 5; i++) warnAt(p.x + Math.cos(a) * i * 56, p.y + Math.sin(a) * i * 56, 38, 0.8, "spike", bossFx("treant").c, e.dmg * 0.8); }); },
-  colossus(e, m, r) { for (let k = 0; k < (r ? 3 : 2); k++) later(k * 0.75, () => { if (!e.dead) { shockwave(e.x, e.y, bossFx("colossus").c, e.dmg * 0.7); GS.shake = 10; AUDIO.play("boom"); } }); },
+  colossus(e, m, r) { for (let k = 0; k < 2; k++) later(k * 1.15, () => { if (!e.dead) { shockwave(e.x, e.y, bossFx("colossus").c, e.dmg * (r ? 0.6 : 0.5)); GS.shake = 10; AUDIO.play("boom"); } }); },
   sporequeen(e, m, r) { const n = r ? 9 : 6; for (let i = 0; i < n; i++) { const a = i / n * 6.283, x = e.x + Math.cos(a) * 190, y = e.y + Math.sin(a) * 150; warnAt(x, y, 58, 0.9, "spore", bossFx("sporequeen").c, e.dmg * 0.7); later(0.95, () => !e.dead && walkable(x, y, 0, true) && GS.zones.push({ x, y, r: 56, dur: 4, t: 0, dps: e.dmg * 0.4, col: [255, 90, 210], kind: "pool", tick: 0, enemy: true })); } },
   reaper(e, m, r) { GS.haz.push({ type: "rot", x: e.x, y: e.y, src: e, a: rnd(0, 6), w: (Math.random() < 0.5 ? -1 : 1) * (r ? 0.95 : 0.7), n: r ? 3 : 2, len: 560, r0: e.r, t: 0, warm: 1, dur: 4.6, dmg: e.dmg * 0.7, col: bossFx("reaper").c }); },
   ashphoenix(e, m, r) { shockwave(e.x, e.y, bossFx("ashphoenix").c, e.dmg * 0.7, 260); for (let i = 0; i < (r ? 9 : 6); i++) warnAt(rnd(m.x + 90, m.x + m.w - 90), rnd(m.y + 90, m.y + m.h - 90), 66, 0.9 + i * 0.12, "geyser", bossFx("ashphoenix").c, e.dmg * 0.8); },

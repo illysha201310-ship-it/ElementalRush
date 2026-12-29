@@ -66,7 +66,7 @@ Ads.ready.then(() => {
   if (Ads.store() === localStorage) return;
   try {
     const D = Ads.store();
-    for (const k of ["cfg", "langPicked", "storySeen", "bestFloor", "runs", "sparks", "meta", "elm", "elSeen", "diff"]) {
+    for (const k of ["cfg", "langPicked", "storySeen", "bestFloor", "runs", "sparks", "meta", "elm", "elSeen", "diff", "heat"]) {
       const lv = localStorage.getItem("stihii_" + k), dv = D.getItem("stihii_" + k);
       if (lv !== null && (dv === null || dv === undefined)) D.setItem("stihii_" + k, lv);
     }

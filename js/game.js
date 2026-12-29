@@ -60,7 +60,7 @@ function newGame(cls, fromMenu = false) {
     dashCd: 0, charges: 2, dashT: 0, dvx: 0, dvy: 0, lvl: 1, xp: 0, counts: {}, perks: {}, basic: { cd: 0, count: 0, dmg: 0, rate: 0 },
     curseUntil: 0, invis: 0, hurtFlash: 0, items: [], coins: 0 };
   // мета-прогресс: снимок постоянных улучшений на этот забег
-  GS.elm = Object.assign({}, ELM.all()); GS.later = []; GS.ghosts = []; GS.endless = false; GS.haz = []; GS.intro = null; GS.flash = 0; GS.diff = MODES[modeId()];
+  GS.elm = Object.assign({}, ELM.all()); GS.later = []; GS.ghosts = []; GS.endless = false; GS.haz = []; GS.intro = null; GS.flash = 0; GS.diff = MODES[modeId()]; HEAT.start();
   GS.meta = META.bonus(); GS.meta.hp += ELM.harmony(); GS.player.rerolls = GS.meta.rerolls;
   GS.bossKills = 0; GS.runSparks = 0; GS.sparksBase = 0; GS.sparksDoubled = false;
   GS.branches = []; GS.abilities = []; GS.extra = [];
@@ -236,13 +236,13 @@ function hurtPlayer(dmg) {
   if (p.inv > 0 || p.dashT > 0 || GS.mode !== "play") return;
   if (hasItem("arkshield") && !p.shieldUsed) { p.shieldUsed = true; p.inv = 0.6; ring(p.x, p.y - 20, 50, [150, 210, 255], 0.4); text(p.x, p.y - 60, L("щит!", "shield!"), [170, 220, 255], true); return; }
   if (GS.abilities.some((a) => hasTalent(a, "H")) && Math.random() < 0.1) { p.inv = 0.3; text(p.x, p.y - 60, L("мимо", "miss"), [200, 210, 230]); return; }
-  dmg *= (1 - p.armor) * curMode().dmg;
+  dmg *= (1 - p.armor) * curMode().dmg * HEAT.dmg();
   if (p.shield > 0) { const s = Math.min(p.shield, dmg); p.shield -= s; dmg -= s; text(p.x, p.y - 74, "-" + Math.round(s), [150, 210, 255]); if (dmg < 0.5) { p.inv = 0.4; ring(p.x, p.y - 20, 44, [150, 210, 255], 0.3); return; } }
-  p.hp -= dmg; p.inv = 0.55; p.hurtFlash = 0.25; GS.shake = Math.max(GS.shake, 5);
+  GS.roomDmg = (GS.roomDmg || 0) + dmg; p.hp -= dmg; p.inv = 0.55; p.hurtFlash = 0.25; GS.shake = Math.max(GS.shake, 5);
   text(p.x, p.y - 60, "-" + Math.round(dmg), [255, 90, 90], true);
   AUDIO.play("hurt");
   if (p.hp <= 0 && hasItem("phoenix") && !p.revived) { p.revived = true; p.hp = p.maxhp * 0.5; p.inv = 2; burst(p.x, p.y - 20, [255, 170, 80], 50, 320); GS.banner = { title: L("Феникс!", "Phoenix!"), sub: L("Ты восстал из пепла", "You rose from the ashes"), t: 2 }; return; }
-  if (p.hp <= 0) { p.hp = 0; GS.mode = "dead"; GS.deadT = 0; saveBest(); }
+  if (p.hp <= 0) { p.hp = 0; GS.mode = "dead"; GS.deadT = 0; HEAT.dead(); saveBest(); }
 }
 function saveBest() { const f = (GS.floor ? GS.floor.fi : 0) + 1, b = SAVE.get("bestFloor", 0); if (f > b) { SAVE.set("bestFloor", f); if (b > 0) GS.newBest = true; } GS.bestFloor = Math.max(f, b); awardSparks(); }
 
@@ -493,9 +493,9 @@ const DIFF = { hp: (f, w) => Math.pow(1 + f * 0.5, 1.6) * (1 + w * 0.03), dmg: (
 function spawnEnemy(kind, x, y, boss = false, champ = false) {
   const D = DATA.enemies[kind] || DATA.enemies.ghoul, f = GS.floor ? GS.floor.fi : 0, k = DIFF.hp(f, GS.floorWave || 0);
   const e = { kind, x, y, r: boss ? Math.max(46, D.r * 1.5) : D.r * 1.15 * (champ ? 1.35 : 1), hp: (boss ? 520 * DIFF.bossHp * k * (D.hp / 2000) ** 0.3 : D.hp * k * (champ ? 4 : 1)), dmg: (boss ? 26 * DIFF.bossDmg(f) : D.dmg * DIFF.dmg(f)) * (champ ? 1.25 : 1),
-    speed: (boss ? D.speed * 1.1 + 14 : D.speed * 0.85 + 62) * DIFF.speed(f), boss, champ, flash: 0, stun: 0, slow: 1, slowT: 0, burnT: 0, burnDps: 0, kx: 0, ky: 0, t: rnd(0, 6), atk: rnd(1, 3), sp: rnd(2, 5),
+    speed: (boss ? D.speed * 1.1 + 14 : D.speed * 0.85 + 62) * DIFF.speed(f) * HEAT.speed(), boss, champ, flash: 0, stun: 0, slow: 1, slowT: 0, burnT: 0, burnDps: 0, kx: 0, ky: 0, t: rnd(0, 6), atk: rnd(1, 3), sp: rnd(2, 5),
     col: mobColor(kind), curseUntil: 0, ranged: RANGED.has(kind), pattern: -1 };
-  e.hp *= curMode().hp; e.maxhp = e.hp;
+  e.hp *= curMode().hp * HEAT.hp(); e.maxhp = e.hp;
   unstick(e);
   GS.enemies.push(e);
   if (boss) { GS.boss = e; e.name = nm(D); }
@@ -535,7 +535,7 @@ function enemyTick(e, dt) {
     const want = d > 300 ? 1 : d < 220 ? -1 : 0;
     moveIn(e, e.x + dx / d * sp * want * dt, e.y + dy / d * sp * want * dt, e.r * 0.6);
     e.atk -= dt;
-    if (e.atk <= 0 && d < 560 && p.invis <= 0) { e.atk = rnd(2, 3); const n = e.kind === "spitter" || e.champ ? 3 : 1; for (let i = 0; i < n; i++) shoot(e.x, e.y - e.r, Math.atan2(dy, dx) + (i - (n - 1) / 2) * 0.22, { dmg: e.dmg, speed: 250 * DIFF.speed(GS.floor ? GS.floor.fi : 0), size: 7, col: [255, 120, 170], friendly: false, life: 3 }); }
+    if (e.atk <= 0 && d < 560 && p.invis <= 0) { e.atk = rnd(2, 3) / HEAT.pace(); const n = e.kind === "spitter" || e.champ ? 3 : 1; for (let i = 0; i < n; i++) shoot(e.x, e.y - e.r, Math.atan2(dy, dx) + (i - (n - 1) / 2) * 0.22, { dmg: e.dmg, speed: 250 * DIFF.speed(GS.floor ? GS.floor.fi : 0), size: 7, col: [255, 120, 170], friendly: false, life: 3 }); }
   } else {
     if (!lunge(e, dt, dx, dy, d)) moveIn(e, e.x + dx / d * sp * dt, e.y + dy / d * sp * dt, e.r * 0.6);
   }
@@ -550,7 +550,7 @@ function bossTick(e, dt, dx, dy, d) {
   if (rage && !e.raged) { e.raged = true; GS.shake = 14; GS.flash = 0.45; GS.hitstop = 0.18; e.atk = 0.9; burst(e.x, e.y - 30, [255, 70, 90], 60, 460); shockwave(e.x, e.y, [255, 70, 90], e.dmg * 0.6, 280); ring(e.x, e.y - 20, 260, [255, 60, 80], 0.6); GS.banner = { title: L("Ярость!", "Enraged!"), sub: e.name, t: 1.4 }; }
   if (d > e.r * 0.8) moveIn(e, e.x + dx / d * sp * 0.75 * dt, e.y + dy / d * sp * 0.75 * dt, e.r * 0.6);
   e.atk -= dt;
-  if (e.atk <= 0) { const S = BOSS_SET[e.kind] || BOSS_SET.treant; e.casts = (e.casts || 0) + 1; e.atk = rage ? 1.9 : 2.6; if (e.casts % 3 === 0) { bossUlt(e, rage); e.atk += 0.9; } else { e.pattern = (e.pattern + 1) % S.length; bossPattern(e, S[e.pattern], rage, dx, dy, d); } }
+  if (e.atk <= 0) { const S = BOSS_SET[e.kind] || BOSS_SET.treant; e.casts = (e.casts || 0) + 1; e.atk = (rage ? 1.9 : 2.6) / (1 + (HEAT.pace() - 1) * Math.min(1, GS.floor.fi / 5)); if (e.casts % 3 === 0) { bossUlt(e, rage); e.atk += 0.9; } else { e.pattern = (e.pattern + 1) % S.length; bossPattern(e, S[e.pattern], rage, dx, dy, d); } }
   if (d < e.r * 0.85 + GS.player.r) hurtPlayer(e.dmg * 0.8);
 }
 

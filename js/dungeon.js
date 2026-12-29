@@ -111,7 +111,7 @@ function roomTick(dt) {
   const inner = roomAt(p.x, p.y, 110);
   if (inner && inner.state === "idle" && (inner.kind === "fight" || inner.kind === "boss")) {
     clearStarters();
-    inner.state = "fight"; GS.cur = inner; GS.shake = 6; AUDIO.play("boom"); p.shieldUsed = false;
+    inner.state = "fight"; GS.cur = inner; GS.roomDmg = 0; GS.shake = 6; AUDIO.play("boom"); p.shieldUsed = false;
     if (inner.kind === "boss") {
       const kind = DATA.bossOf[F.bid] || "brute";
       const [x, y] = randomInRoom(inner, p, 380);
@@ -130,7 +130,8 @@ function roomTick(dt) {
       if (cur.kind === "fight" && cur.waves > 0) { GS.waveDelay -= dt; if (GS.waveDelay <= 0) { GS.waveDelay = 0.8; queueWave(cur); } }
       else if (cur.kind === "fight" || (cur.kind === "boss" && !GS.boss)) {
         cur.state = "clear"; GS.cur = null; AUDIO.play("level");
-        GS.banner = { title: L("Комната зачищена!", "Room cleared!"), sub: "", t: 1.6 };
+        const up = HEAT.room(cur.kind === "boss");
+        GS.banner = { title: L("Комната зачищена!", "Room cleared!"), sub: up ? L("Слишком легко? Угроза растёт: ", "Too easy? Threat rises: ") + Math.floor(GS.heat) : "", t: up ? 2.2 : 1.6 };
         for (let i = 0; i < 10; i++) GS.gems.push({ x: cur.cx + rnd(-80, 80), y: cur.cy + rnd(-60, 60), v: 2 + F.fi, t: 0 });
         if (cur.kind === "boss") { F.portal = { x: cur.cx, y: cur.cy + 120, t: 0 }; cur.pedestals = [{ x: cur.cx, y: cur.cy - 60, item: null }]; }
         if (Math.random() < 0.35 && cur.kind === "fight") GS.gems.push({ x: cur.cx, y: cur.cy, heart: true, t: 0 });
@@ -160,8 +161,8 @@ function roomTick(dt) {
 }
 function queueWave(m) {
   m.waves--; GS.wave++; GS.floorWave = (GS.floorWave || 0) + 1;
-  const F = GS.floor, n = Math.min(24, 7 + Math.round(F.fi * 1.5) + rndi(0, 2)), pool = Object.keys(biomeAt(F.fi).kinds);
-  if (F.fi > 0 && Math.random() < 0.25 + F.fi * 0.04) { const [x, y] = randomInRoom(m, GS.player, 280); GS.spawnFx.push({ x, y, t: 0.9, kind: pick(pool), champ: true }); }   // чемпион
+  const F = GS.floor, n = Math.min(30, 7 + Math.round(F.fi * 1.5) + rndi(0, 2) + HEAT.more()), pool = Object.keys(biomeAt(F.fi).kinds);
+  if ((F.fi > 0 || GS.heat >= 3) && Math.random() < 0.25 + F.fi * 0.04 + GS.heat * 0.05) { const [x, y] = randomInRoom(m, GS.player, 280); GS.spawnFx.push({ x, y, t: 0.9, kind: pick(pool), champ: true }); }   // чемпион
   for (let i = 0; i < n; i++) {
     const [x, y] = randomInRoom(m, GS.player, 240);
     GS.spawnFx.push({ x, y, t: 0.55 + i * 0.07, kind: pick(pool) });
