@@ -126,7 +126,7 @@ function bossPattern(e, name, rage, dx, dy, d) {
   if (name === "ring") { const n = rage ? 20 : 14, off = rnd(0, 1); for (let i = 0; i < n; i++) B((i + off) / n * 6.283, 215); }
   else if (name === "fan") for (let i = -3; i <= 3; i++) B(a0 + i * 0.17, 310, 8, 4);
   else if (name === "rain") for (let i = 0; i < (rage ? 7 : 5); i++) hitAt(p.x + (i ? rnd(-170, 170) : 0), p.y + (i ? rnd(-130, 130) : 0), 76, 0.95 + i * 0.05);
-  else if (name === "summon") { const ks = Object.keys(biomeAt(GS.biome).kinds); for (let i = 0; i < (rage ? 4 : 3); i++) { const x = e.x + rnd(-110, 110), y = e.y + rnd(-110, 110); if (GS.enemies.length < 14 && walkable(x, y, 10)) GS.spawnFx.push({ x, y, t: 0.6, kind: pick(ks) }); } }
+  else if (name === "summon") { const ks = Object.keys(biomeAt(GS.biome).kinds); for (let i = 0; i < (rage ? 4 : 3); i++) { const x = e.x + rnd(-110, 110), y = e.y + rnd(-110, 110); if (GS.enemies.filter((q) => !q.sleep).length < 16 && walkable(x, y, 10)) GS.spawnFx.push({ x, y, t: 0.6, kind: pick(ks) }); } }
   else if (name === "spiral") { const n = rage ? 26 : 18, dir = Math.random() < 0.5 ? 1 : -1; for (let i = 0; i < n; i++) later(i * 0.055, () => { if (!e.dead) { B(a0 + dir * i * 0.42, 230); B(a0 + dir * i * 0.42 + 3.1416, 230); } }); }
   else if (name === "roots") for (let k = rage ? -1 : 0; k <= (rage ? 1 : 0); k++) for (let i = 1; i <= 8; i++) hitAt(e.x + Math.cos(a0 + k * 0.45) * (e.r + i * 62), e.y + Math.sin(a0 + k * 0.45) * (e.r + i * 62), 42, 0.55 + i * 0.07);
   else if (name === "quake") for (let j = 0; j < (rage ? 2 : 1); j++) for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283 + j * 0.31, R = e.r + 95 + j * 120; hitAt(e.x + Math.cos(a) * R, e.y + Math.sin(a) * R, 56, 0.8 + j * 0.35); }

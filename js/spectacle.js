@@ -14,7 +14,7 @@ const HEAT_MAX = [3, 12, 15];
 const HEAT = {
   start() { const b = SAVE.get("bestFloor", 0), h = SAVE.get("heat", b >= 7 ? 4 : b >= 4 ? 2 : 0); GS.heat = clamp(Math.max(h, modeId() === 2 ? 3 : 0), 0, HEAT_MAX[modeId()]); GS.heatPeak = GS.heat; GS.roomDmg = 0; },
   set(v) { GS.heat = clamp(v, 0, HEAT_MAX[MODES.indexOf(curMode())] ?? 12); GS.heatPeak = Math.max(GS.heatPeak || 0, GS.heat); SAVE.set("heat", GS.heat); },
-  room(boss) { const l = (GS.roomDmg || 0) / GS.player.maxhp, d = l < 0.15 ? 0.5 : l < 0.4 ? 0.3 : l > 0.8 ? -0.5 : 0, was = Math.floor(GS.heat); GS.roomDmg = 0; HEAT.set(GS.heat + d * (boss ? 1.3 : 1)); return Math.floor(GS.heat) > was; },
+  room(boss) { const l = (GS.roomDmg || 0) / GS.player.maxhp, d = l < 0.15 ? 0.5 : l < 0.4 ? 0.3 : l > 0.8 ? -0.5 : 0, was = Math.floor(GS.heat); GS.roomDmg = 0; HEAT.set(GS.heat + d * (boss ? 1.3 : d > 0 ? 0.65 : 1)); return Math.floor(GS.heat) > was; },
   dead() { HEAT.set(GS.heat - 1.5); },
   dmg: () => 1 + (GS.heat || 0) * 0.09, hp: () => 1 + (GS.heat || 0) * 0.06, speed: () => 1 + (GS.heat || 0) * 0.022, pace: () => 1 + (GS.heat || 0) * 0.07, more: () => Math.round((GS.heat || 0) * 0.6),
 };
@@ -56,9 +56,9 @@ const HAZ = {
   forest(m, p) { const a = rnd(0, 6.283); for (let i = -4; i <= 4; i++) warnAt(p.x + Math.cos(a) * i * 58, p.y + Math.sin(a) * i * 58, 38, 0.95 + Math.abs(i) * 0.06, "spike", [120, 255, 150]); },
   caves(m, p) { for (let i = 0; i < 7; i++) warnAt(p.x + (i ? rnd(-260, 260) : 0), p.y + (i ? rnd(-190, 190) : 0), 54, 0.95 + i * 0.09, "rock", [180, 150, 255]); },
   shroom(m, p) { for (let i = 0; i < 3; i++) { const x = p.x + (i ? rnd(-240, 240) : 0), y = p.y + (i ? rnd(-180, 180) : 0); if (!walkable(x, y, 0, true)) continue; warnAt(x, y, 70, 1, "spore", [255, 120, 230]); const d = hazDmg() * 0.7; later(1.02, () => GS.zones.push({ x, y, r: 70, dur: 5, t: 0, dps: d, col: [255, 90, 210], kind: "pool", tick: 0, enemy: true })); } },
-  ruins(m) { GS.haz.push({ type: "rot", x: m.cx, y: m.cy, a: rnd(0, 6.28), w: (Math.random() < 0.5 ? -1 : 1) * 0.62, n: 2, len: 640, r0: 34, t: 0, warm: 1.3, dur: 7, dmg: hazDmg(), col: [255, 200, 90], room: m }); },
+  ruins(m) { GS.haz.push({ type: "rot", x: m.cx, y: m.cy, a: rnd(0, 6.28), w: (Math.random() < 0.5 ? -1 : 1) * 0.62, n: 2, len: Math.min(m.w, m.h) * 0.56, r0: 34, t: 0, warm: 1.3, dur: 7, dmg: hazDmg(), col: [255, 200, 90], room: m }); },
   ash(m, p) { for (let i = 0; i < 5; i++) { const x = p.x + (i ? rnd(-240, 240) : 0), y = p.y + (i ? rnd(-180, 180) : 0); warnAt(x, y, 58, 1 + i * 0.1, "geyser", [255, 130, 50]); if (i < 2) { const d = hazDmg() * 0.7; later(1.05 + i * 0.1, () => walkable(x, y, 0, true) && GS.zones.push({ x, y, r: 54, dur: 3.5, t: 0, dps: d, col: [255, 100, 40], kind: "pool", tick: 0, enemy: true })); } } },
-  ice(m) { const s = Math.random() < 0.5 ? 1 : -1, n = 11, g = rndi(1, n - 3); for (let i = 0; i < n; i++) if (i < g || i > g + 2) shoot(s > 0 ? m.x + 50 : m.x + m.w - 50, m.y + 60 + (m.h - 120) * i / (n - 1), s > 0 ? 0 : 3.1416, { dmg: hazDmg(), speed: 250, size: 9, col: [170, 230, 255], friendly: false, life: 6, bs: "shard" }); },
+  ice(m) { const s = Math.random() < 0.5 ? 1 : -1, n = 11, g = rndi(1, n - 3); for (let i = 0; i < n; i++) if (i < g || i > g + 2) { const y = m.y + 60 + (m.h - 120) * i / (n - 1); let x = s > 0 ? m.x + 30 : m.x + m.w - 30; for (let k = 0; k < 14 && !walkable(x, y, 12, true); k++) x += s * 32; shoot(x, y, s > 0 ? 0 : 3.1416, { dmg: hazDmg(), speed: 250, size: 9, col: [170, 230, 255], friendly: false, life: 6, bs: "shard" }); } },
   storm(m, p) { for (let k = 0; k < 3; k++) for (let i = 0; i < 3; i++) warnAt(p.x + p.dirx * 90 * k + (i ? rnd(-210, 210) : 0), p.y + p.diry * 90 * k + (i ? rnd(-160, 160) : 0), 50, 0.8 + k * 0.35, "lightning", [255, 236, 110]); },
   mirror(m) { sweep(m, "x", 210); later(1.4, () => m.state === "fight" && sweep(m, "y", 170)); },
   reactor(m) { sweep(m, "x", 190, 190); },
@@ -82,7 +82,7 @@ function hazTick(dt) {
     if (h.type === "rot") { if (h.src) { h.x = h.src.x; h.y = h.src.y; } h.a += h.w * dt; const dx = p.x - h.x, dy = p.y - h.y; for (let i = 0; i < h.n; i++) { const a = h.a + i / h.n * 6.2832, u = dx * Math.cos(a) + dy * Math.sin(a), v = Math.abs(-dx * Math.sin(a) + dy * Math.cos(a)); if (u > h.r0 && u < h.len && v < p.r * 0.7 + 7) hit = true; } }
     else if (h.type === "sweep") { h.pos += h.dir * h.sp * dt; if (h.pos < h.a0 || h.pos > h.a1) h.t = 1e9; const c = h.ax === "x" ? p.x : p.y, o = h.ax === "x" ? p.y : p.x; if (Math.abs(c - h.pos) < p.r * 0.7 + 7 && Math.abs(o - h.gap) > h.gs / 2) hit = true; }
     else if (h.type === "shock") { h.r += h.sp * dt; if (h.r > h.max) h.t = 1e9; if (Math.abs(Math.hypot(p.x - h.x, p.y - h.y) - h.r) < p.r * 0.6 + 8) hit = true; }
-    if (hit) hurtPlayer(h.dmg);
+    if (hit && (!h.room || roomAt(p.x, p.y) === h.room)) hurtPlayer(h.dmg);
     if (h.room && h.room.state !== "fight") h.t = 1e9;
   }
   GS.haz = GS.haz.filter((h) => h.t < h.dur);
@@ -213,20 +213,13 @@ function drawVoid(cx, cy) {
     ctx.fillStyle = rgb(i % 2 ? A.light : A.alt, 0.85); ctx.fillRect(x, y - 1.5, 16, 3); ctx.fillStyle = rgb(i % 2 ? A.light : A.alt, 0.25); ctx.fillRect(x - dir * 34, y - 1, 34, 2);
   }
 }
-function drawFloorHolo(cx, cy, vw, vh) {
-  const A = BIOME_ART[GS.bid] || BIOME_ART.forest, t = GS.t;
-  for (const m of GS.floor.rooms) {
-    if (m.x > cx + vw || m.x + m.w < cx || m.y > cy + vh || m.y + m.h < cy) continue;
-    const x = m.x + WALL, y = m.y + WALL, w = m.w - 2 * WALL, h = m.h - 2 * WALL, k = (t * 0.16 + m.i * 0.3) % 1.3, lx = x + w * k;
-    if (k < 1) { const g = ctx.createLinearGradient(lx - 120, 0, lx, 0); g.addColorStop(0, rgb(A.light, 0)); g.addColorStop(1, rgb(A.light, 0.11)); ctx.fillStyle = g; ctx.fillRect(Math.max(x, lx - 120), y, Math.min(120, lx - x), h); ctx.fillStyle = rgb(A.light, 0.4); ctx.fillRect(lx - 1.5, y, 1.5, h); }
-    ctx.setLineDash([46, 210]); ctx.lineDashOffset = -t * 260; ctx.strokeStyle = rgb(mixc(A.light, [255, 255, 255], 0.55), 0.95); ctx.lineWidth = 3.5; ctx.strokeRect(x - 3, y - 3, w + 6, h + 6); ctx.setLineDash([]);
-    if (m.kind === "boss") {                              // печать стража: вспыхивает во время боя
-      const e = GS.boss, on = m.state === "fight", rage = e && e.hp < e.maxhp * 0.5, c = rage ? [255, 70, 90] : bossFx(DATA.bossOf[GS.bid]).c, al = on ? 0.42 + 0.14 * Math.sin(t * (rage ? 9 : 4)) : 0.16, S = on ? (rage ? 1.2 : 0.5) : 0.12;
-      ctx.save(); ctx.translate(m.cx, m.cy); if (on) glow(ctx, 0, 0, 380, c, 0.16);
-      for (const [R, n, dir, w2] of [[330, 24, 1, 2], [286, 3, -1, 5], [200, 12, 1, 1.5], [150, 4, -1, 3]]) { ctx.strokeStyle = rgb(c, al); ctx.lineWidth = w2; for (let i = 0; i < n; i++) { const a = t * S * dir + i / n * 6.283; ctx.beginPath(); ctx.arc(0, 0, R, a, a + 4.6 / n); ctx.stroke(); } }
-      ctx.beginPath(); for (let i = 0; i <= 5; i++) { const a = i * 2.513 + t * S * 0.6 - 1.57; ctx.lineTo(Math.cos(a) * 200, Math.sin(a) * 200); } ctx.strokeStyle = rgb(c, al * 0.7); ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
-    }
-  }
+// печать стража на полу: вспыхивает во время боя
+function drawBossSeal() {
+  const m = GS.floor.boss, t = GS.t; if (m.sealed || !inView(m.cx, m.cy, 420)) return;
+  const e = GS.boss, on = m.state === "fight", rage = e && e.hp < e.maxhp * 0.5, c = rage ? [255, 70, 90] : bossFx(DATA.bossOf[GS.bid]).c, al = on ? 0.42 + 0.14 * Math.sin(t * (rage ? 9 : 4)) : 0.16, S = on ? (rage ? 1.2 : 0.5) : 0.12;
+  ctx.save(); ctx.translate(m.cx, m.cy); ctx.scale(1, 0.82); if (on) glow(ctx, 0, 0, 380, c, 0.16);
+  for (const [R, n, dir, w2] of [[330, 24, 1, 2], [286, 3, -1, 5], [200, 12, 1, 1.5], [150, 4, -1, 3]]) { ctx.strokeStyle = rgb(c, al); ctx.lineWidth = w2; for (let i = 0; i < n; i++) { const a = t * S * dir + i / n * 6.283; ctx.beginPath(); ctx.arc(0, 0, R, a, a + 4.6 / n); ctx.stroke(); } }
+  ctx.beginPath(); for (let i = 0; i <= 5; i++) { const a = i * 2.513 + t * S * 0.6 - 1.57; ctx.lineTo(Math.cos(a) * 200, Math.sin(a) * 200); } ctx.strokeStyle = rgb(c, al * 0.7); ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
 }
 // ================================================================ поверх экрана
 function drawOverlay() {

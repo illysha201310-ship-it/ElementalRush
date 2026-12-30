@@ -2,9 +2,9 @@
 "use strict";
 const STORY = [
   { ru: "2387 год. Ковчег «Надежда» с последними колонистами садится на планету Элария.", en: "The year 2387. The ark “Hope” lands on the planet Elaria with the last colonists." },
-  { ru: "Но у Эларии есть хозяева — древние боги стихий. Они не хотят делиться миром с людьми.", en: "But Elaria has masters — the ancient gods of the elements. They will not share their world with humans." },
-  { ru: "Боги заперли планету в подземельях и выставили стражей на каждом этаже.", en: "The gods sealed the planet in dungeons and set a guardian on every floor." },
-  { ru: "Ты — первый колонист, впитавший силу стихий. Отвоюй мир у богов, этаж за этажом.", en: "You are the first colonist to absorb the power of the elements. Take the world back from the gods, floor by floor." },
+  { ru: "В ту же ночь стихии сошли с ума. Леса, лёд и молнии ополчились на людей.", en: "That very night the elements went mad. Forests, ice and lightning turned against the people." },
+  { ru: "Двенадцать разведчиков ушли под землю искать причину. Сорок дней от них нет вестей.", en: "Twelve scouts went underground to find the cause. For forty days there has been no word from them." },
+  { ru: "Ты единственный, кто умеет впитывать стихии. Спустись по их следам к самому Сердцу Эларии.", en: "You are the only one who can absorb the elements. Follow their trail down to the very Heart of Elaria." },
 ];
 
 // ---------------------------------------------------------------- артефакты
@@ -100,38 +100,6 @@ function obstacleBlocks(m, x, y, r, proj) {
   return false;
 }
 
-// ---------------------------------------------------------------- тайные комнаты: трещина в стене
-function addSideRooms(F, bid) {
-  const used = new Set(F.rooms.map((m) => Math.round(m.cx / CELL_W) + "," + Math.round(m.cy / CELL_H)));
-  const mkSide = (kind) => {
-    const cands = F.rooms.filter((m) => m.kind === "fight" || m.kind === "treasure");
-    for (let t = 0; t < 40; t++) {
-      const base = pick(cands), dir = pick([[0, -1], [0, 1], [1, 0], [-1, 0]]);
-      const gx = Math.round((base.cx - CELL_W / 2) / CELL_W) + dir[0], gy = Math.round((base.cy - CELL_H / 2) / CELL_H) + dir[1];
-      if (gy < 0 || gx < 0 || used.has(gx + "," + gy) || [...used].some((k) => k === gx + "," + gy)) continue;
-      const cx = gx * CELL_W + CELL_W / 2, cy = gy * CELL_H + CELL_H / 2;
-      if (F.rooms.some((m) => Math.abs(m.cx - cx) < 10 && Math.abs(m.cy - cy) < 10)) continue;
-      used.add(gx + "," + gy);
-      const w = 700, h = 520;
-      const m = { i: F.rooms.length, kind, x: cx - w / 2, y: cy - h / 2, w, h, cx, cy, state: "clear", seen: false, waves: 0, ground: makeGround(bid, w, h), side: true };
-      F.rooms.push(m);
-      let c;
-      if (dir[1] === 0) { const L = dir[0] > 0 ? base : m, R = dir[0] > 0 ? m : base; c = { x: L.x + L.w - WALL, y: L.cy - CORR_W / 2, w: R.x - (L.x + L.w) + 2 * WALL, h: CORR_W, horiz: true }; }
-      else { const T = dir[1] > 0 ? base : m, B = dir[1] > 0 ? m : base; c = { x: T.cx - CORR_W / 2, y: T.y + T.h - WALL, w: CORR_W, h: B.y - (T.y + T.h) + 2 * WALL, horiz: false }; }
-      c.a = base; c.b = m; c.hidden = kind === "secret";
-      c.ground = makeGround(bid, Math.max(1, Math.round(c.w)), Math.max(1, Math.round(c.h)));
-      // место трещины — середина стены у базовой комнаты
-      c.crack = dir[1] === 0 ? { x: dir[0] > 0 ? base.x + base.w - WALL : base.x + WALL, y: base.cy } : { x: base.cx, y: dir[1] > 0 ? base.y + base.h - WALL : base.y + WALL };
-      F.corrs.push(c);
-      return m;
-    }
-    return null;
-  };
-  mkSide("shop");
-  mkSide("secret");
-  F.w = Math.max(...F.rooms.map((r) => r.x + r.w)) + 200; F.h = Math.max(...F.rooms.map((r) => r.y + r.h)) + 200;
-}
-
 // ---------------------------------------------------------------- игровой тик предметов и комнат
 function isaacTick(dt) {
   const p = GS.player, F = GS.floor;
@@ -149,17 +117,17 @@ function isaacTick(dt) {
     else giveItem(pd.item);
   }
   // монеты и горшки
-  for (const r of F.rooms) if (r.props) for (const o of r.props) {
+  for (const r of [...F.rooms, F.out]) if (r.props) for (const o of r.props) {
     if (o.type === "coin" && !o.dead) {
       const d = Math.hypot(p.x - o.x, p.y - o.y);
       if (d < (hasItem("magnet") ? 260 : 90)) { o.x += (p.x - o.x) / d * 420 * dt; o.y += (p.y - o.y) / d * 420 * dt; }
       if (d < 22) { o.dead = true; p.coins++; AUDIO.play("gem"); }
     }
   }
-  for (const r of F.rooms) if (r.props) r.props = r.props.filter((o) => !o.dead);
+  for (const r of [...F.rooms, F.out]) if (r.props) r.props = r.props.filter((o) => !o.dead);
   // тайник: рывок в треснувшую стену
   if (p.dashT > 0) for (const c of F.corrs) if (c.hidden && (p.x - c.crack.x) ** 2 + (p.y - c.crack.y) ** 2 < 90 * 90) {
-    c.hidden = false; c.b.seen = true; GS.shake = 10; AUDIO.play("boom");
+    openSecret(c); GS.shake = 10; AUDIO.play("boom");
     burst(c.crack.x, c.crack.y, [200, 180, 150], 40, 300);
     GS.banner = { title: L("Тайная комната!", "Secret room!"), sub: L("Стена рассыпалась", "The wall crumbled"), t: 2.2 };
   }
@@ -190,18 +158,18 @@ function isaacTick(dt) {
 }
 // снаряд/удар по горшкам и ящикам
 function nearestProp(x, y, maxR) {
-  const m = roomAt(x, y);
-  if (!m || !m.props) return null;
+  const m = roomAt(x, y) || GS.floor.out;
+  if (!m.props) return null;
   let best = null, bd = maxR * maxR;
   for (const o of m.props) { if (o.dead || o.type === "coin") continue; const d = (o.x - x) ** 2 + (o.y - y) ** 2; if (d < bd) { bd = d; best = o; } }
   return best;
 }
 function hitProps(x, y, r) {
-  const F = GS.floor, m = roomAt(x, y);
-  if (!m || !m.props) return false;
+  const F = GS.floor, m = roomAt(x, y) || F.out;
+  if (!m.props) return false;
   for (const o of m.props) {
     if (o.dead || o.type === "coin" || (o.x - x) ** 2 + (o.y - y) ** 2 > (o.r + r) ** 2) continue;
-    o.dead = true; burst(o.x, o.y - 10, o.type === "pot" ? [200, 120, 80] : [170, 130, 80], 12, 180); AUDIO.play("hit");
+    o.dead = true; if (o.type === "barrel") { popBarrel(o); return true; } burst(o.x, o.y - 10, o.type === "pot" ? [200, 120, 80] : [170, 130, 80], 12, 180); AUDIO.play("hit");
     const luck = hasItem("clover") ? 2 : 1;
     if (Math.random() < 0.55 * luck) for (let i = 0; i < rndi(1, 3); i++) m.props.push({ type: "coin", x: o.x + rnd(-14, 14), y: o.y + rnd(-14, 14), r: 10, hp: 0 });
     if (Math.random() < 0.12 * luck) GS.gems.push({ x: o.x, y: o.y, heart: true, t: 0 });
@@ -239,6 +207,7 @@ function drawRoomExtras(m) {
   }
   if (m.props) for (const o of m.props) {
     if (o.type === "coin") { glow(ctx, o.x, o.y - 6, 16, [255, 210, 90], 0.5); const cw = 6 * Math.abs(Math.cos(GS.t * 4 + o.x)) + 1.5; ctx.fillStyle = "#ffd25a"; ctx.beginPath(); ctx.moveTo(o.x, o.y - 14); ctx.lineTo(o.x + cw, o.y - 9); ctx.lineTo(o.x + cw, o.y - 3); ctx.lineTo(o.x, o.y + 2); ctx.lineTo(o.x - cw, o.y - 3); ctx.lineTo(o.x - cw, o.y - 9); ctx.fill(); continue; }
+    if (o.type === "barrel") { drawBarrel(o); continue; }
     shadowAt(ctx, o.x, o.y + 4, 16);
     if (o.type === "pot") {                              // капсула с энергией
       ctx.fillStyle = "#1c2a4a"; ctx.beginPath(); ctx.roundRect(o.x - 11, o.y - 30, 22, 32, 8); ctx.fill(); glow(ctx, o.x, o.y - 14, 17, NEON.cyan, 0.5);

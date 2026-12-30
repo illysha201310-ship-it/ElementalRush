@@ -58,7 +58,7 @@ function drawWorld(dt) {
   ctx.save(); ctx.scale(Z, Z);
   ctx.translate(-cx, -cy);
   drawFloor(cx, cy, vw, vh);
-  drawFloorHolo(cx, cy, vw, vh);
+  drawBossSeal(); drawUltFx();
   for (const z of GS.zones) drawZone(z);
   for (const s of GS.strikes) if (!s.done) drawStrike(s);
   drawHaz();
@@ -82,14 +82,9 @@ function drawWorld(dt) {
   for (const s of GS.strikes) if (s.done) drawStrike(s);
   drawGhosts();
   drawGadgets();
-  for (const q of GS.projs) drawProj(q);
+  drawSlashes(dt); for (const q of GS.projs) drawProj(q);
   ctx.globalCompositeOperation = "lighter";
-  for (const b of GS.beams) {
-    const k = b.life / 0.3;
-    ctx.strokeStyle = rgb(b.col, 0.5 * k); ctx.lineWidth = b.wide ? 12 : 8; ctx.beginPath(); ctx.moveTo(b.x1, b.y1);
-    const mx = (b.x1 + b.x2) / 2 + rnd(-12, 12), my = (b.y1 + b.y2) / 2 + rnd(-12, 12); ctx.quadraticCurveTo(mx, my, b.x2, b.y2); ctx.stroke();
-    ctx.strokeStyle = `rgba(255,255,255,${0.8 * k})`; ctx.lineWidth = 2.5; ctx.stroke();
-  }
+  drawBeams(); ctx.globalCompositeOperation = "source-over"; drawNovas(); drawHits(); ctx.globalCompositeOperation = "lighter";
   for (const q of GS.parts) { const k = q.life / q.max; if (q.g) glow(ctx, q.x, q.y, q.size * 3, q.col, 0.5 * k); ctx.fillStyle = rgb(q.col, k); ctx.beginPath(); ctx.arc(q.x, q.y, q.size * k + 0.5, 0, 6.283); ctx.fill(); }
   for (const r of GS.rings) {
     const k = 1 - r.life / r.max;
@@ -98,6 +93,7 @@ function drawWorld(dt) {
   }
   ctx.globalCompositeOperation = "source-over";
   if (GS.avatarBloom) drawBloom(GS.avatarBloom);
+  drawFog(cx, cy, vw, vh); drawCompass(); drawHeroMark();
   for (const t of GS.texts) { ctx.globalAlpha = Math.min(1, t.life * 2.5); txt(t.s, t.x, t.y, t.big ? 22 : 15, rgb(t.col), "center"); ctx.globalAlpha = 1; }
   ctx.restore();
   drawAtmosphere(ctx, cx, cy, GS.t, GS.bid);
@@ -110,10 +106,11 @@ function drawPlayer() {
   shadowAt(ctx, p.x, p.y + 2, 18);
   if (p.invis > 0) ctx.globalAlpha = 0.45;
   if (p.inv > 0 && p.dashT <= 0 && Math.floor(GS.t * 20) % 2) ctx.globalAlpha *= 0.6;
-  const dk = dashKind();
+  const dk = dashKind(), wp = curWep(); HERO_WEP = wp ? wp.k : null;
   HERO_TIER = p.lvl >= 34 ? 3 : p.lvl >= 24 ? 2 : p.lvl >= 12 ? 1 : 0;
   drawHero(ctx, p.cls, p.x, p.y, p.moving ? p.t : p.t * 0.25, p.face, p.atk, 1.0, dk ? hexRGB(DATA.elements[dk].color) : null);
   if (p.dashT > 0) for (let i = 1; i <= 3; i++) { ctx.globalAlpha = 0.18 / i; drawHero(ctx, p.cls, p.x - p.dvx * 0.012 * i, p.y - p.dvy * 0.012 * i, p.t, p.face, 0, 1.0, null); ctx.globalAlpha = 1; }
+  HERO_WEP = null;
   ctx.globalAlpha = 1;
   if (p.shield > 0) { ctx.strokeStyle = "rgba(170,220,255,0.7)"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x, p.y - 26, 34, 0, 6.283); ctx.stroke(); }
 }
@@ -142,6 +139,7 @@ function drawEnemy(e, cx, cy) {
     const hy = e.y - e.r * 2.9; ctx.fillStyle = "rgba(4,8,20,0.8)"; ctx.fillRect(e.x - 18, hy - 1, 36, 6);
     ctx.fillStyle = "#ff4a78"; ctx.fillRect(e.x - 17, hy, 34 * Math.max(0, e.hp / e.maxhp), 4);
   }
+  drawEnemyMarks(e);
 }
 // призванный союзник: парящий дрон со знаком своей способности
 function drawSummon(s) {
@@ -154,29 +152,6 @@ function drawGadgets() {
   const p = GS.player;
   if (hasItem("drone") && GS.drone) itemIcon(ctx, "drone", GS.drone.x, GS.drone.y + Math.sin(GS.t * 3) * 4, 15, "");
   if (hasItem("eye") && GS.eyeA !== undefined) { const x = p.x + Math.cos(GS.eyeA) * 90, y = p.y - 25 + Math.sin(GS.eyeA) * 70; glow(ctx, x, y, 34, [176, 124, 255], 0.6); itemIcon(ctx, "eye", x, y, 14, ""); }
-}
-function drawZone(z) {
-  const k = Math.min(1, z.t * 4) * Math.min(1, (z.dur - z.t) * 2);
-  const g = ctx.createRadialGradient(z.x, z.y, 0, z.x, z.y, z.r);
-  g.addColorStop(0, rgb(z.col, 0.32 * k)); g.addColorStop(0.75, rgb(z.col, 0.2 * k)); g.addColorStop(1, rgb(z.col, 0));
-  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(z.x, z.y, z.r, z.r * 0.8, 0, 0, 6.283); ctx.fill();
-  ctx.strokeStyle = rgb(mixc(z.col, [255, 255, 255], 0.4), 0.45 * k); ctx.lineWidth = 2; ctx.setLineDash([10, 8]); ctx.lineDashOffset = -GS.t * 30;
-  ctx.beginPath(); ctx.ellipse(z.x, z.y, z.r, z.r * 0.8, 0, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
-  if (Math.random() < 0.4) { const a = rnd(0, 6.28), rr = z.r * Math.sqrt(Math.random()); GS.parts.push({ x: z.x + Math.cos(a) * rr, y: z.y + Math.sin(a) * rr * 0.8, vx: 0, vy: -40, life: 0.6, max: 0.6, col: z.col, size: 2.5, g: true }); }
-}
-function drawProj(q) {
-  const ang = Math.atan2(q.vy, q.vx);
-  ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(ang);
-  glow(ctx, 0, 0, q.r * 3.2, q.col, q.friendly ? 0.7 : 0.9);
-  const hot = rgb(mixc(q.col, [255, 255, 255], 0.65)), r = q.r;
-  if (q.shape === "arrow") { ctx.strokeStyle = rgb(q.col, 0.5); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(8, 0); ctx.stroke(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(4, -5); ctx.lineTo(7, 0); ctx.lineTo(4, 5); ctx.fill(); }
-  else if (q.shape === "blade" || q.shape === "wave") { ctx.fillStyle = rgb(q.col, 0.55); ctx.beginPath(); ctx.moveTo(-r * 0.7, -r * 1.5); ctx.quadraticCurveTo(r * 1.5, 0, -r * 0.7, r * 1.5); ctx.quadraticCurveTo(r * 0.3, 0, -r * 0.7, -r * 1.5); ctx.fill(); ctx.strokeStyle = hot; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-r * 0.7, -r * 1.5); ctx.quadraticCurveTo(r * 1.5, 0, -r * 0.7, r * 1.5); ctx.stroke(); }
-  else if (q.shape === "shard") { ctx.fillStyle = rgb(q.col); ctx.beginPath(); ctx.moveTo(r * 2, 0); ctx.lineTo(0, -r * 0.7); ctx.lineTo(-r * 1.6, 0); ctx.lineTo(0, r * 0.7); ctx.fill(); ctx.fillStyle = hot; ctx.beginPath(); ctx.moveTo(r * 2, 0); ctx.lineTo(0, -r * 0.7); ctx.lineTo(-r * 1.6, 0); ctx.fill(); }
-  else if (q.bs === "shard") { ctx.fillStyle = rgb(q.col, 0.3); ctx.beginPath(); ctx.moveTo(-r * 6, 0); ctx.lineTo(0, -r * 0.8); ctx.lineTo(0, r * 0.8); ctx.fill(); ctx.fillStyle = rgb(q.col); ctx.beginPath(); ctx.moveTo(r * 2.2, 0); ctx.lineTo(0, -r); ctx.lineTo(-r * 1.4, 0); ctx.lineTo(0, r); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(r * 2.2, 0); ctx.lineTo(0, -r); ctx.lineTo(-r * 0.4, 0); ctx.fill(); }
-  else if (q.bs === "boss") { ctx.fillStyle = rgb(q.col, 0.35); ctx.beginPath(); ctx.moveTo(-r * 4.4, 0); ctx.lineTo(0, -r * 0.9); ctx.lineTo(0, r * 0.9); ctx.fill(); ctx.strokeStyle = rgb(q.col); ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, r * 1.15, GS.t * 9, GS.t * 9 + 4.4); ctx.stroke(); ctx.fillStyle = "#ff4a6a"; ctx.beginPath(); ctx.arc(0, 0, r * 0.8, 0, 6.283); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(0, 0, r * 0.42, 0, 6.283); ctx.fill(); }
-  else if (!q.friendly) { ctx.rotate(GS.t * 6); ctx.fillStyle = rgb(shade(q.col, 0.6)); ctx.fillRect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7); ctx.strokeStyle = hot; ctx.lineWidth = 2; ctx.strokeRect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(0, 0, r * 0.4, 0, 6.283); ctx.fill(); }   // вражеские — вращающиеся квадраты, их не спутать со своими
-  else { ctx.fillStyle = rgb(q.col, 0.45); ctx.beginPath(); ctx.moveTo(-r * 4, 0); ctx.lineTo(0, -r * 0.85); ctx.lineTo(0, r * 0.85); ctx.fill(); ctx.fillStyle = rgb(q.col); ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.283); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(r * 0.15, 0, r * 0.55, 0, 6.283); ctx.fill(); }
-  ctx.restore();
 }
 function drawOrbit(a) {
   const p = GS.player, P = a.p, n = P.count || 3, R = P.radius || 80;
@@ -252,8 +227,7 @@ function drawHUD() {
   ctx.fillStyle = "#8fd8ff"; ctx.fillRect(80, 50, 250 * p.xp / xpNext(p.lvl), 8);
   // волна и биом
   panel(V.W / 2 - 130, 10, 260, 48);
-  const cleared = GS.floor.rooms.filter((m) => m.state === "clear" && (m.kind === "fight" || m.kind === "boss")).length;
-  txt(L("Этаж ", "Floor ") + (GS.floor.fi + 1) + "  ·  " + cleared + "/" + GS.floor.rooms.filter((m) => m.kind === "fight" || m.kind === "boss").length, V.W / 2, 28, 22, "#d6f4ff", "center", TITLE);
+  txt(L("Этаж ", "Floor ") + (GS.floor.fi + 1) + "  ·  " + (GS.floor.portal ? L("шахта открыта", "shaft open") : GS.floor.boss.sealed ? L("печати ", "seals ") + GS.floor.seals + "/" + GS.floor.need : L("страж ждёт", "guardian awaits")), V.W / 2, 28, 22, "#d6f4ff", "center", TITLE);
   { const h = Math.floor(GS.heat || 0); txt(nm(biomeAt(GS.biome)) + (h ? L(" · угроза ", " · threat ") + h : ""), V.W / 2, 48, 13, h >= 8 ? "#ff6a7e" : h >= 4 ? "#ffb060" : "#9db2cf", "center"); }
   if (GS.boss) {
     const e = GS.boss; panel(V.W / 2 - 260, 64, 520, 34); bossIcon(ctx, e.kind, V.W / 2 - 272, 81, 24);
@@ -289,15 +263,7 @@ function drawHUD() {
   drawMinimap();
   drawItemsHUD();
   drawResonance();
-  const tg = nextTarget();
-  if (tg && !GS.cur) {
-    const Z = zoom(), sx2 = (tg.x - GS.cam.x) * Z, sy2 = (tg.y - GS.cam.y) * Z;
-    if (sx2 < 40 || sx2 > V.W - 40 || sy2 < 40 || sy2 > V.H - 40) {
-      const a = Math.atan2(sy2 - V.H / 2, sx2 - V.W / 2), ax = V.W / 2 + Math.cos(a) * Math.min(V.W, V.H) * 0.4, ay = V.H / 2 + Math.sin(a) * Math.min(V.W, V.H) * 0.4;
-      ctx.save(); ctx.translate(ax, ay); ctx.rotate(a); ctx.fillStyle = "rgba(255,220,140,0.85)";
-      ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-10, -11); ctx.lineTo(-4, 0); ctx.lineTo(-10, 11); ctx.fill(); ctx.restore();
-    }
-  }
+  drawActions(dcx, dcy, phone); bigUI(drawToast); bigUI(drawLog);
   if (GS.combo >= 5) {
     const k = Math.min(1, GS.comboT / 2.5);
     ctx.globalAlpha = 0.4 + 0.6 * k;
@@ -317,7 +283,7 @@ function drawHUD() {
   // первый забег на ПК: короткая подсказка управления (атаки автоматические — главное двигаться и уворачиваться)
   if (!phone && GS.firstRun && GS.time < 10) {
     ctx.globalAlpha = Math.min(1, (10 - GS.time) / 1.5);
-    txt(L("WASD — ходьба · Пробел — рывок · атаки бьют сами", "WASD — move · Space — dash · attacks are automatic"), V.W / 2, V.H - 130, 20, "#d6f4ff", "center");
+    txt(L("WASD — ходьба · Пробел — рывок · атаки сами · стрелка ведёт к печати", "WASD — move · Space — dash · auto attacks · the arrow leads to a seal"), V.W / 2, V.H - 130, 20, "#d6f4ff", "center");
     ctx.globalAlpha = 1;
   }
   if (GS.banner) {
@@ -402,15 +368,16 @@ function drawTitle() {
   button(cx + 10, 310, 240, 64, L("Телефон", "Phone"), () => { CFG.device = "phone"; saveCfg(); tryFullscreen(); }, { sel: CFG.device === "phone", size: 24 });
   txt(CFG.device === "pc" ? L("WASD — ходьба · мышь — прицел · Пробел — рывок", "WASD — move · mouse — aim · Space — dash")
     : L("палец слева — ходьба · кнопка справа — рывок · атаки сами", "left thumb — move · right button — dash · attacks are automatic"), cx, 392, 15, "#9db2cf", "center");
-  button(cx - 160, 420, 320, 80, L("ИГРАТЬ", "PLAY"), playPressed, { col: [0, 128, 176], size: 34, font: TITLE, touch: false });
+  const sr = savedRun(); if (sr) { button(cx - 260, 420, 340, 80, L("Продолжить: этаж ", "Continue: floor ") + (sr.fi + 1), resumeRun, { col: [0, 128, 176], size: 27, font: TITLE }); button(cx + 90, 420, 170, 80, L("Заново", "New run"), playPressed, { col: [60, 70, 110], size: 22, font: TITLE }); }
+  else button(cx - 160, 420, 320, 80, L("ИГРАТЬ", "PLAY"), playPressed, { col: [0, 128, 176], size: 34, font: TITLE, touch: false });
   button(cx - 260, 525, 150, 50, CFG.lang === "ru" ? "English" : "Русский", () => { CFG.lang = CFG.lang === "ru" ? "en" : "ru"; SAVE.set("langPicked", true); saveCfg(); }, { size: 18 });
   button(cx - 100, 525, 200, 50, L("✦ Прокачка", "✦ Upgrades") + (META.sparks() ? " · " + META.sparks() : ""), () => openElements(), { size: 18, col: [112, 44, 150] });
   button(cx + 110, 525, 150, 50, L("Звук: ", "Sound: ") + (CFG.sound > 0 ? L("вкл", "on") : L("выкл", "off")), () => { AUDIO.setVol(CFG.sound > 0 ? 0 : 0.7); MUSIC.setVol(CFG.sound > 0 ? 0.5 : 0); }, { size: 18 });
-  const md = MODES[modeId()]; button(cx - 260, 584, 520, 46, L("Сложность: ", "Difficulty: ") + L(md.ru, md.en), () => SAVE.set("diff", (modeId() + 1) % 3), { size: 19, col: md.col });
+  const md = MODES[modeId()]; button(cx + 10, 584, 250, 46, L("⚔ Арсенал ", "⚔ Arsenal ") + ARSENAL.all().length + "/" + ARSENAL.total, () => { MENU.screen = "arsenal"; }, { size: 18, col: [150, 90, 30] }); button(cx - 260, 584, 260, 46, L("Сложность: ", "Difficulty: ") + L(md.ru, md.en), () => SAVE.set("diff", (modeId() + 1) % 3), { size: 17, col: md.col });
   const best = SAVE.get("bestFloor", 0);
   if (best) txt(L("Лучший результат: этаж ", "Best: floor ") + best, cx, 652, 16, "#d6f4ff", "center");
   if (IS_IOS && !STANDALONE) txt(L("Во весь экран: Safari → «Поделиться» → «На экран Домой»", "Fullscreen: Safari → Share → Add to Home Screen"), cx, 678, 15, "#d6f4ff", "center");
-  txt("v1.1", V.W - 14, V.H - 16, 12, "#8496b4", "right");
+  txt("v2.0", V.W - 14, V.H - 16, 12, "#8496b4", "right");
 }
 function drawHeroes() {
   drawMenuBg();
@@ -474,15 +441,15 @@ function drawPause() {
   txt(L("Пауза", "Paused"), V.W / 2, 160, 52, "#7df0ff", "center", TITLE);
   button(V.W / 2 - 150, 230, 300, 62, L("Продолжить", "Resume"), () => { GS.mode = "play"; }, { size: 22 });
   button(V.W / 2 - 150, 310, 300, 62, CFG.lang === "ru" ? "English" : "Русский", () => { CFG.lang = CFG.lang === "ru" ? "en" : "ru"; SAVE.set("langPicked", true); saveCfg(); }, { size: 20 });
-  button(V.W / 2 - 150, 390, 300, 62, L("В главное меню", "Main menu"), () => { saveBest(); GS.mode = "menu"; MENU.screen = "title"; }, { size: 20 });
+  button(V.W / 2 - 150, 390, 300, 62, L("В главное меню", "Main menu"), () => { saveBest(); const r = savedRun(); if (r) { r.sparksBase = GS.sparksBase; SAVE.set("run", r); } GS.mode = "menu"; MENU.screen = "title"; }, { size: 20 });
   // что собрано
   let y = 480;
   GS.abilities.forEach((a) => { txt(`${nm(a.rec)}  ·  ${L("ур.", "lv.")} ${a.lvl}`, V.W / 2, y, 16, rgb(mixc(a.color, [255, 255, 255], 0.4)), "center"); y += 24; });
 }
 function drawEnd(win) {
   ctx.fillStyle = "rgba(4,6,18,0.75)"; ctx.fillRect(0, 0, V.W, V.H);
-  txt(win ? L("ПОБЕДА!", "VICTORY!") : L("Ты пал…", "You fell…"), V.W / 2, 170, 64, win ? "#7df0ff" : "#ff8a8a", "center", TITLE);
-  txt(L(`Волна ${GS.wave} · уровень ${GS.player.lvl} · врагов ${GS.kills}`, `Wave ${GS.wave} · level ${GS.player.lvl} · ${GS.kills} enemies`), V.W / 2, 240, 22, "#dbe9fa", "center");
+  txt(win ? L("Сердце спокойно", "The Heart is at rest") : L("Ты пал…", "You fell…"), V.W / 2, 170, 64, win ? "#7df0ff" : "#ff8a8a", "center", TITLE);
+  txt(L(`Этаж ${GS.floor.fi + 1} · уровень ${GS.player.lvl} · врагов ${GS.kills} · реакций ${GS.rxCount || 0}`, `Floor ${GS.floor.fi + 1} · level ${GS.player.lvl} · ${GS.kills} enemies · ${GS.rxCount || 0} reactions`), V.W / 2, 240, 22, "#dbe9fa", "center");
   if (GS.newBest) txt(L("Новый рекорд: этаж ", "New best: floor ") + GS.bestFloor + "!", V.W / 2, 272, 20, "#7df0ff", "center", TITLE);
   else if (GS.bestFloor) txt(L("Рекорд: этаж ", "Best: floor ") + GS.bestFloor, V.W / 2, 272, 16, "#9db2cf", "center");
   if (GS.runSparks) txt(L("Искры: +", "Sparks: +") + GS.runSparks + " ✦" + (GS.sparksDoubled ? "  (x2)" : "") + L("  · всего ", "  · total ") + META.sparks(), V.W / 2, 304, 20, "#d6f4ff", "center");
@@ -496,7 +463,7 @@ function drawEnd(win) {
     } else if (canRevive) button(cx - 190, 330, 380, 64, L("▶ Воскреснуть (реклама)", "▶ Revive (watch ad)"), adRevive, { size: 22, col: [60, 120, 70] });
     else if (canDouble) button(cx - 190, 330, 380, 64, L("▶ x2 Искры (реклама)", "▶ x2 Sparks (ad)"), adDoubleSparks, { size: 22, col: [120, 90, 40] });
     const y0 = canRevive || canDouble ? 414 : 340;
-    if (win) button(cx - 310, y0, 300, 64, L("В Бездну: дальше", "Into the Abyss"), () => { GS.endless = true; GS.mode = "play"; setFloor(GS.floor.fi + 1); }, { size: 22, col: [150, 40, 120] });
+    if (win) button(cx - 310, y0, 300, 64, L("В Бездну: дальше", "Into the Abyss"), () => { GS.endless = true; startDescent(GS.floor.fi + 1); }, { size: 22, col: [150, 40, 120] });
     button(win ? cx + 10 : cx - 150, y0, 300, 64, L("Ещё раз", "Try again"), () => newRunWithAd(GS.player.cls), { size: 24, col: [0, 128, 176] });
     button(cx - 250, y0 + 82, 240, 56, L("✦ Прокачка", "✦ Upgrades"), () => openElements(), { size: 19, col: [112, 44, 150] });
     button(cx + 10, y0 + 82, 240, 56, L("В меню", "Menu"), () => { GS.mode = "menu"; MENU.screen = "title"; }, { size: 20 });
@@ -507,10 +474,13 @@ function drawEnd(win) {
 function onKey(code) {
   if (GS.mode === "cards" && /^Digit[1-4]$/.test(code) && GS.cardT > 0.5) chooseCard(+code.slice(5) - 1);
   if (GS.mode === "cards" && code === "KeyR") rerollCards();
-  if (code === "Escape") { if (GS.mode === "play") GS.mode = "pause"; else if (GS.mode === "pause") GS.mode = "play"; }
+  if (code === "Escape" && GS.mode !== "map") { if (GS.mode === "play") GS.mode = "pause"; else if (GS.mode === "pause") GS.mode = "play"; }
   if (GS.mode === "story" && (code === "Space" || code === "Enter")) { GS.storyI++; GS.storyT = 0; IN.dash = false; if (GS.storyI >= STORY.length) { GS.mode = "play"; openCards(); } }
   if (GS.mode === "menu" && code === "Enter") { if (MENU.screen === "title") playPressed(); else if (MENU.screen === "heroes") startRun(); }
-  if (GS.mode === "menu" && code === "Escape" && (MENU.screen === "meta" || MENU.screen === "elements")) MENU.screen = "title";
+  if (GS.mode === "descent" && (code === "Space" || code === "Enter" || code === "KeyE")) { IN.dash = false; nextLine(); return; }
+  if (code === "KeyE") interact(); if (code === "KeyQ") doUlt(); if (code === "KeyF") swapWeapon();
+  if (code === "KeyM" || code === "Tab" || (GS.mode === "map" && code === "Escape")) { if (GS.mode === "play" || GS.mode === "map") openMap(); }
+  if (GS.mode === "menu" && code === "Escape" && (MENU.screen === "arsenal" || MENU.screen === "meta" || MENU.screen === "elements")) MENU.screen = "title";
 }
 
 // ================================================================ главный цикл
@@ -522,13 +492,13 @@ function frame(now) {
   ctx.setTransform(SCALE * DPR, 0, 0, SCALE * DPR, OFFX * DPR, OFFY * DPR);
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, V.W, V.H); ctx.clip();
   BUTTONS = [];
-  if (GS.mode === "menu") { GS.t += dt; MENU.screen === "heroes" ? drawHeroes() : MENU.screen === "meta" ? drawUpgrades() : MENU.screen === "elements" ? drawElements() : drawTitle(); }
+  if (GS.mode === "menu") { GS.t += dt; MENU.screen === "heroes" ? drawHeroes() : MENU.screen === "meta" ? drawUpgrades() : MENU.screen === "elements" ? drawElements() : MENU.screen === "arsenal" ? bigUI(drawArsenal) : bigUI(drawTitle); }
   else {
     if (!Ads.busy) update(dt);
-    if (GS.mode === "story") drawStory();
+    if (GS.mode === "story") drawStory(); else if (GS.mode === "descent") bigUI(drawDescent);
     else { drawWorld(dt); if (!GS.intro) drawHUD(); drawIntro(); }
-    if (GS.mode === "cards") drawCards();
-    if (GS.mode === "pause") drawPause();
+    if (GS.mode === "cards") drawCards(); if (GS.mode === "map") { BUTTONS = []; bigUI(drawMapScreen); }
+    if (GS.mode === "pause") bigUI(drawPause);
     if (GS.mode === "dead") drawEnd(false);
     if (GS.mode === "win") drawEnd(true);
   }

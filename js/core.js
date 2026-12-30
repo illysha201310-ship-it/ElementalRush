@@ -66,7 +66,7 @@ Ads.ready.then(() => {
   if (Ads.store() === localStorage) return;
   try {
     const D = Ads.store();
-    for (const k of ["cfg", "langPicked", "storySeen", "bestFloor", "runs", "sparks", "meta", "elm", "elSeen", "diff", "heat"]) {
+    for (const k of ["cfg", "langPicked", "storySeen", "bestFloor", "runs", "sparks", "meta", "elm", "elSeen", "diff", "heat", "run", "arsenal", "rxSeen"]) {
       const lv = localStorage.getItem("stihii_" + k), dv = D.getItem("stihii_" + k);
       if (lv !== null && (dv === null || dv === undefined)) D.setItem("stihii_" + k, lv);
     }
@@ -100,7 +100,7 @@ function toLogical(cx, cy) { return [(cx - OFFX) / SCALE, (cy - OFFY) / SCALE]; 
 window.addEventListener("keydown", (e) => {
   IN.keys[e.code] = true;
   if (e.code === "Space") { IN.dash = true; e.preventDefault(); }
-  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab"].includes(e.code)) e.preventDefault();
   if (typeof onKey === "function") onKey(e.code);
 });
 window.addEventListener("keyup", (e) => { IN.keys[e.code] = false; });

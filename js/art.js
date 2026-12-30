@@ -103,7 +103,8 @@ function drawHero(c2, cls, x, y, t, face, atk, s = 1, glowCol = null) {
   c2.save(); c2.translate(8, -36 + bob); c2.rotate(atk > 0 ? -1.6 + (1 - atk) * 3 : 0.3);
   plate([-2.8, -3, 2.8, -3, 2.4, 9, -2.4, 9], H.main); c2.translate(0, 9);
   const beam = (x0, y0, x1, y1, w) => { c2.strokeStyle = rgb(gc, 0.35); c2.lineWidth = w * 2.6; c2.beginPath(); c2.moveTo(x0, y0); c2.lineTo(x1, y1); c2.stroke(); c2.strokeStyle = rgb(gc); c2.lineWidth = w * 1.4; c2.stroke(); c2.strokeStyle = "#fff"; c2.lineWidth = w * 0.6; c2.stroke(); };
-  if (H.weapon === "sword") { glow(c2, 0, -24, 30, gc, 0.55); beam(0, -5, 0, -46, 4.4); plate([-9, -3, 9, -3, 7, 1, -7, 1], H.trim); plate([-1.8, 1, 1.8, 1, 1.8, 10, -1.8, 10], [60, 70, 96]); }
+  if (HERO_WEP) drawHeld(c2, HERO_WEP, t);
+  else if (H.weapon === "sword") { glow(c2, 0, -24, 30, gc, 0.55); beam(0, -5, 0, -46, 4.4); plate([-9, -3, 9, -3, 7, 1, -7, 1], H.trim); plate([-1.8, 1, 1.8, 1, 1.8, 10, -1.8, 10], [60, 70, 96]); }
   else if (H.weapon === "bow") {
     glow(c2, 12, -6, 22, gc, 0.4); c2.lineWidth = 3.4; c2.strokeStyle = rgb([70, 100, 116]); c2.beginPath(); c2.arc(4, -6, 18, -1.35, 1.35); c2.stroke(); c2.lineWidth = 1.3; c2.strokeStyle = hot; c2.stroke();
     const sx = 4 + 18 * Math.cos(1.35), sy = 18 * Math.sin(1.35); c2.strokeStyle = rgb(mixc(gc, W, 0.6)); c2.lineWidth = 1.2; c2.beginPath(); c2.moveTo(sx, -6 - sy); c2.lineTo(sx, -6 + sy); c2.stroke();
